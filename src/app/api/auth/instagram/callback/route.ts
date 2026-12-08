@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { type FoundAccount, finish, saveAccounts, savePending } from "@/lib/connect";
+import { type FoundAccount, RECONNECT_COOKIE, finish, refreshExisting, saveAccounts, savePending } from "@/lib/connect";
+import { sql } from "@/lib/db";
 
 const GRAPH = `https://graph.facebook.com/${process.env.IG_GRAPH_VERSION || "v23.0"}`;
 const app = () => process.env.APP_URL!;
@@ -96,16 +97,35 @@ export async function GET(req: Request) {
     if (igId) found.push({ igId: String(igId), username: me.username ?? "", pageId: "", token: userToken });
   }
 
-  // One login can reach several accounts (every Page / asset the token covers). Only connect
-  // what the person picks: a single account connects directly, several go to /connect/choose.
   const unique = [...new Map(found.map((f) => [f.igId, f])).values()];
   if (!unique.length) return finish({ error: "no_instagram_account" });
-  if (unique.length > 1) {
-    await savePending(unique, userToken);
+
+  // Accounts from this login that are already connected just get fresh tokens (same project, same
+  // data). Nothing is asked about them.
+  const existing = await refreshExisting(unique, userToken);
+
+  // "Reconnect" on an account page: go back to that account, or say this login can't reach it.
+  const reconnect = jar.get(RECONNECT_COOKIE)?.value;
+  if (reconnect) {
+    jar.delete(RECONNECT_COOKIE);
+    const [acc] = await sql<{ igUserId: string; username: string }[]>`select ig_user_id, username from accounts where hash = ${reconnect}`;
+    if (acc && existing.has(acc.igUserId)) return finish({ accountId: reconnect, username: acc.username });
+    return finish({ error: "wrong_account", username: acc?.username });
+  }
+
+  // Only accounts that aren't connected yet are offered: one connects directly, several go to
+  // /connect/choose so the person picks which.
+  const fresh = unique.filter((f) => !existing.has(f.igId));
+  if (!fresh.length) {
+    const [first] = existing.values();
+    return finish({ accountId: first, username: unique.map((f) => f.username).join(", @") });
+  }
+  if (fresh.length > 1) {
+    await savePending(fresh, userToken);
     return NextResponse.redirect(`${app()}/connect/choose`, 303);
   }
 
-  const linked = await saveAccounts(unique, userToken);
+  const linked = await saveAccounts(fresh, userToken);
   if (!linked.length) return finish({ error: "no_instagram_account" });
   return finish({ accountId: linked[0].hash, username: linked[0].username });
 }

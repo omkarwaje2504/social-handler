@@ -3,6 +3,8 @@ import { connection } from "next/server";
 const MESSAGES: Record<string, string> = {
   oauth_state: "The login session expired. Please open the link again.",
   token: "Instagram did not return access. Please open the link again.",
+  wrong_account:
+    "This Facebook login doesn't give access to that Instagram account. Log in with the Facebook profile that manages it (or ask its owner to give that profile access), then press Reconnect again.",
   no_instagram_account:
     "We couldn't find an Instagram professional account. Make sure it is a Business/Creator account linked to a Facebook Page, then try the link again.",
 };

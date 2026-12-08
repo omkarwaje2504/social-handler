@@ -1,9 +1,9 @@
 import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { can, canOpenProject, getUser } from "@/lib/auth";
+import { can, canAccess, canOpenProject, getUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
-import { PROJECT_COOKIE } from "@/lib/connect";
+import { PROJECT_COOKIE, RECONNECT_COOKIE } from "@/lib/connect";
 import { decodeHash, encodeHash } from "@/lib/hash";
 
 // Step 1: send the user to Meta's login dialog (OAuth 2.0 authorization code flow).
@@ -42,6 +42,11 @@ export async function GET(req: Request) {
 
   const jar = await cookies();
   jar.set("ig_oauth_state", state, { httpOnly: true, sameSite: "lax", maxAge: 600, path: "/" });
+  // ?account=<code>: reconnect that account; the callback returns to it (or says the login can't reach it).
+  const reconnectId = decodeHash("accounts", q.get("account"));
+  if (me && reconnectId && (await canAccess(me, "account", reconnectId))) {
+    jar.set(RECONNECT_COOKIE, encodeHash("accounts", reconnectId), { httpOnly: true, sameSite: "lax", maxAge: 30 * 60, path: "/" });
+  } else jar.delete(RECONNECT_COOKIE);
   if (projectCode) jar.set(PROJECT_COOKIE, projectCode, { httpOnly: true, sameSite: "lax", maxAge: 30 * 60, path: "/" });
   else jar.delete(PROJECT_COOKIE);
 

@@ -23,6 +23,8 @@ const app = () => process.env.APP_URL!;
 export const PENDING_COOKIE = "ig_pending";
 /** Project the accounts from this login join (set by /api/auth/instagram). */
 export const PROJECT_COOKIE = "ig_project";
+/** Account being reconnected (its code), set by /api/auth/instagram?account=… */
+export const RECONNECT_COOKIE = "ig_reconnect";
 const PENDING_MINUTES = 15;
 
 /**
@@ -33,7 +35,7 @@ export async function finish(target: { error?: string; accountId?: string; usern
   const jar = await cookies();
   const admin = await isValidSession(jar.get(SESSION_COOKIE)?.value);
   const go = (path: string) => NextResponse.redirect(`${app()}${path}`, 303);
-  if (target.error) return go(`/connected?error=${target.error}`);
+  if (target.error) return go(`/connected?error=${target.error}${target.username ? `&u=${encodeURIComponent(target.username)}` : ""}`);
   if (admin && target.accountId) return go(`/accounts/${target.accountId}`);
   return go(`/connected${target.username ? `?u=${encodeURIComponent(target.username)}` : ""}`);
 }
@@ -47,13 +49,14 @@ export async function saveAccounts(found: FoundAccount[], userToken: string) {
   const pid = (await cookies()).get(PROJECT_COOKIE)?.value;
   const projectId = decodeHash("projects", pid); // the cookie holds the project's code
   for (const f of found) {
-    // Reconnecting keeps the account's project unless this login was for a specific project.
+    // An account that's already connected keeps its project: logging in from another project's
+    // "Connect Instagram" must never move it. Only new accounts join the login's project.
     const [doc] = await sql<AccountDoc[]>`
       insert into accounts (ig_user_id, page_id, username, access_token, user_token, project_id)
       values (${f.igId}, ${f.pageId}, ${f.username}, ${f.token}, ${userToken}, ${projectId})
       on conflict (ig_user_id) do update set
         page_id = excluded.page_id, username = excluded.username, access_token = excluded.access_token,
-        user_token = excluded.user_token, project_id = coalesce(excluded.project_id, accounts.project_id),
+        user_token = excluded.user_token, project_id = coalesce(accounts.project_id, excluded.project_id),
         updated_at = now()
       returning *`;
     if (doc) linked.push((await ensureHash("accounts", doc))!);
@@ -64,6 +67,23 @@ export async function saveAccounts(found: FoundAccount[], userToken: string) {
     }
   });
   return linked;
+}
+
+/**
+ * Refresh the tokens of accounts from this login that are already connected (nothing else changes:
+ * not their project, not their data). Returns igId → account code for each one refreshed.
+ */
+export async function refreshExisting(found: FoundAccount[], userToken: string) {
+  const out = new Map<string, string>();
+  for (const f of found) {
+    const [doc] = await sql<{ id: number; hash: string | null }[]>`
+      update accounts set page_id = ${f.pageId}, username = coalesce(nullif(${f.username}, ''), username),
+        access_token = ${f.token}, user_token = ${userToken}, updated_at = now()
+      where ig_user_id = ${f.igId}
+      returning id, hash`;
+    if (doc) out.set(f.igId, (await ensureHash("accounts", doc))!.hash);
+  }
+  return out;
 }
 
 /** Park a login that reached several accounts until the person picks which ones to connect. */
