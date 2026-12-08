@@ -60,7 +60,6 @@ export function Sidebar({ accounts, projects, user }: { accounts: SidebarAccount
   const projectMatch = path.match(/^\/projects\/([a-z0-9]{7,32})(\/.*)?$/);
   const project = projectMatch && projectMatch[1] !== "unassigned" ? projects.find((p) => p.id === projectMatch[1]) : undefined;
   const projectSub = projectMatch?.[2] ?? "";
-  const projectAccounts = project ? accounts.filter((a) => a.projectId === project.id) : [];
   const title = current ? `@${current.username}` : project ? project.name : path === "/" ? (user.role === "user" ? "Home" : "Dashboard") : path.startsWith("/projects") ? "Projects"
     : path.startsWith("/users") ? "Users" : path.startsWith("/directory") ? "Directory" : path.startsWith("/accounts") ? "Accounts" : "";
 
@@ -121,15 +120,10 @@ export function Sidebar({ accounts, projects, user }: { accounts: SidebarAccount
                 <b title={project.name}>{project.name}</b>
               </div>
               <NavLink href={`/projects/${project.id}`} icon="dashboard" label="Overview" active={projectSub === ""} />
+              <NavLink href={`/projects/${project.id}/accounts`} icon="instagram" label="Accounts" active={projectSub === "/accounts"} badge={project.accounts} />
+              {canManagePeople && <NavLink href={`/projects/${project.id}/people`} icon="users" label="People with access" active={projectSub === "/people"} />}
               {may("manage") && <NavLink href={`/projects/${project.id}/export`} icon="download" label="Export" active={projectSub === "/export"} />}
               {canManagePeople && <NavLink href={`/projects/${project.id}/settings`} icon="settings" label="Settings" active={projectSub === "/settings"} />}
-              <div className="side-sub-heading">Accounts{projectAccounts.length ? ` (${projectAccounts.length})` : ""}</div>
-              {projectAccounts.length ? projectAccounts.map((a) => (
-                <Link key={a.id} href={`/accounts/${a.id}`} title={a.name || `@${a.username}`}>
-                  <Avatar pic={a.pic} size={22} />
-                  <span className="side-proj-name">@{a.username}</span>
-                </Link>
-              )) : <span className="side-empty">No accounts connected yet</span>}
             </>
           ) : (
             <>

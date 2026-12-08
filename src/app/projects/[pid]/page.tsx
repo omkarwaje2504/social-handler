@@ -5,16 +5,16 @@ import { can, canManageProject, isSuper, requireAccess, requireUser } from "@/li
 import { sql } from "@/lib/db";
 import { encodeHash, toPublic } from "@/lib/hash";
 import type { AccountDoc, PostDoc, ScheduledPostDoc } from "@/lib/models";
-import { accountTypeOf } from "@/lib/account-types";
 import { PERIODS, PERIOD_LABEL, countByPeriod, postsPerDay } from "@/lib/stats";
 import { BarList, ColumnChart, Kpi, TrendChart } from "@/components/charts";
 import { fmtCompact } from "@/lib/format";
 import { Icon } from "@/components/Icon";
 import { contentPerWeek, followerTrend } from "@/lib/dashboard";
-import { AccountMeta, CopyLink, ProjectPeople, type Candidate, type Member } from "@/components/ProjectPeople";
+import { CopyLink } from "@/components/ProjectPeople";
+import { ProjectAccountsTable } from "@/components/ProjectAccountsTable";
 
 type VideoStat = { accountId: number; videos: number; views: string; reach: string; likes: string; comments: string; shares: string; saves: string };
-type PerAccount = { accountId: number; posts: number; reels: number; boosted: number; likes: number; comments: number; lastPost?: Date };
+type PerAccount = { accountId: number; posts: number; reels: number; boosted: number };
 type Project = {
   id: number; name: string; description: string; status: string; connectToken: string;
   agencyName: string; companyName: string; brandName: string; brandColor: string; closedAt: Date | null; closedReason: string;
@@ -22,7 +22,8 @@ type Project = {
 };
 type Acc = AccountDoc & { accountType: string; designation: string };
 
-// One project: its linked social accounts, analytics across them, and who has access.
+// One project's overview: analytics across its accounts. Its accounts and the people with access have
+// their own pages (Accounts, People with access) in the project's sidebar menu.
 // "/projects/unassigned" (super admin only) lists accounts that belong to no project.
 export default async function ProjectPage({ params }: { params: Promise<{ pid: string }> }) {
   await connection();
@@ -44,15 +45,12 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
   const ids = accounts.map((a) => a.id);
   const inAcc = sql`account_id = any(${ids}::int[])`;
 
-  const [perAccount, pending, registered, postsCount, reelsCount, dmsCount, perDay, videoStats, topContent, activity, [{ n: scheduledTotal }]] = await Promise.all([
+  const [perAccount, pending, registered, postsCount, reelsCount, dmsCount, perDay, videoStats, topContent, [{ n: scheduledTotal }]] = await Promise.all([
     sql<PerAccount[]>`
       select account_id,
         count(*)::int as posts,
         count(*) filter (where media_type = 'REELS')::int as reels,
-        count(*) filter (where boosted)::int as boosted,
-        coalesce(sum(like_count), 0)::int as likes,
-        coalesce(sum(comments_count), 0)::int as comments,
-        max("timestamp") as last_post
+        count(*) filter (where boosted)::int as boosted
       from posts where not removed_from_app and ${inAcc}
       group by account_id`,
     sql<ScheduledPostDoc[]>`select * from scheduled_posts where status = 'pending' and ${inAcc} order by publish_at limit 10`,
@@ -77,52 +75,20 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
       where not p.removed_from_app and p.account_id = any(${ids}::int[])
       order by coalesce((p.metrics->>'views')::bigint, (p.metrics->>'plays')::bigint, p.like_count + p.comments_count) desc nulls last
       limit 8`,
-    sql<{ accountId: number; dms: number; automations: number; views: string }[]>`
-      select a.id as account_id,
-        (select count(*)::int from automation_logs l where l.account_id = a.id and l.status = 'sent') as dms,
-        (select count(*)::int from automations x where x.account_id = a.id and x.enabled) as automations,
-        (select coalesce(sum(coalesce((p.metrics->>'views')::bigint, (p.metrics->>'plays')::bigint, 0)), 0)::bigint
-           from posts p where p.account_id = a.id and not p.removed_from_app) as views
-      from accounts a where a.id = any(${ids}::int[])`,
     sql<{ n: number }[]>`select count(*)::int as n from scheduled_posts where status = 'pending' and ${inAcc}`,
   ]);
 
-  // People: members of this project, and who could be added.
-  const [members, candidates, movable] = await Promise.all([
-    unassigned ? Promise.resolve([] as Member[]) : sql<Member[]>`
-      select u.hash as user_id, u.name, u.email, u.designation, u.role as user_role, m.role as member_role
-      from project_members m join users u on u.id = m.user_id
-      where m.project_id = ${pid} order by m.role, u.name`,
-    // Who can be added: users only. A super admin sees everyone who fits the project's workspace
-    // (the owner's team or people created by super admins); an owner sees their own team.
-    !canManage || unassigned ? Promise.resolve([] as Candidate[]) : isSuper(user)
-      ? sql<Candidate[]>`
-          select u.hash as id, u.name, u.email, u.designation, u.role from users u left join users c on c.id = u.created_by
-          where u.active and u.role = 'user'
-            and not exists (select 1 from project_members m where m.project_id = ${pid} and m.user_id = u.id)
-            and (${project.ownerId}::int is null or c.role is distinct from 'admin' or u.created_by = ${project.ownerId})
-          order by u.name`
-      : sql<Candidate[]>`
-          select distinct u.hash as id, u.name, u.email, u.designation, u.role from users u
-          where u.active and u.role = 'user'
-            and not exists (select 1 from project_members m where m.project_id = ${pid} and m.user_id = u.id)
-            and u.created_by = ${user.id}
-          order by u.name`,
-    // Projects an account without a project can be moved into: the ones this person manages.
-    !canManage || !unassigned ? Promise.resolve([] as { id: string; name: string }[]) : isSuper(user)
-      ? sql<{ id: string; name: string }[]>`select hash as id, name from projects where status = 'active' order by name`
-      : sql<{ id: string; name: string }[]>`select hash as id, name from projects where owner_id = ${user.id} and status = 'active' order by name`,
-  ]);
+  // Projects an account without a project can be moved into: the ones this person manages.
+  const movable = !canManage || !unassigned ? [] : isSuper(user)
+    ? await sql<{ id: string; name: string }[]>`select hash as id, name from projects where status = 'active' order by name`
+    : await sql<{ id: string; name: string }[]>`select hash as id, name from projects where owner_id = ${user.id} and status = 'active' order by name`;
   const [trend, weekly] = await Promise.all([followerTrend(ids, 30), contentPerWeek(ids, 12)]);
 
-  const stats = new Map(perAccount.map((s) => [s.accountId, s]));
-  const actById = new Map(activity.map((x) => [x.accountId, x]));
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const sum = (f: (s: PerAccount) => number) => perAccount.reduce((t, s) => t + f(s), 0);
   const totalFollowers = accounts.reduce((t, a) => t + (a.followersCount ?? 0), 0);
 
   const shareUrl = project.connectToken ? `${process.env.APP_URL}/api/auth/instagram?p=${project.connectToken}` : "";
-  const movableProjects = unassigned ? movable : movable.some((p) => p.id === code) ? movable : [{ id: code, name: project.name }, ...movable];
 
   return (
     <div className="shell">
@@ -170,72 +136,19 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
         <Kpi label="Scheduled" value={scheduledTotal} sub="waiting to publish" />
       </div>
 
-      <div className="section-title"><h2>Linked accounts</h2><span className="muted">{accounts.length} account{accounts.length === 1 ? "" : "s"}</span></div>
-      <div className="card table-card">
-        <div className="table-scroll">
-        <table className="perf-table accounts-table sticky-first">
-          <thead>
-            <tr>
-              <th>Account</th><th>Followers</th><th>Posts</th><th>Reels</th><th>Views</th>
-              <th>Likes</th><th>Comments</th><th>Auto-DMs</th><th>Synced</th><th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...accounts]
-              .sort((a, b) => (b.followersCount ?? 0) - (a.followersCount ?? 0))
-              .map((a) => {
-                const s = stats.get(a.id);
-                const act = actById.get(a.id);
-                const type = accountTypeOf(a.accountType);
-                return (
-                  <tr key={a.id}>
-                    <td>
-                      <Link href={`/accounts/${a.hash}`} className="acct-cell">
-                        {a.profilePictureUrl ? <img className="avatar" src={a.profilePictureUrl} alt="" /> : <span className="avatar" />}
-                        <span>
-                          <b><img src={type.icon} alt={type.label} title={type.label} className="type-ico" />@{a.username}</b>
-                          {a.name && <span className="muted">{a.name}</span>}
-                        </span>
-                      </Link>
-                    </td>
-                    <td>{(a.followersCount ?? 0).toLocaleString()}</td>
-                    <td>{((s?.posts ?? 0) - (s?.reels ?? 0)).toLocaleString()}</td>
-                    <td>{(s?.reels ?? 0).toLocaleString()}</td>
-                    <td>{Number(act?.views ?? 0).toLocaleString()}</td>
-                    <td>{(s?.likes ?? 0).toLocaleString()}</td>
-                    <td>{(s?.comments ?? 0).toLocaleString()}</td>
-                    <td>{(act?.dms ?? 0).toLocaleString()}</td>
-                    <td>{a.lastSyncedAt ? a.lastSyncedAt.toLocaleDateString() : "never"}</td>
-                    <td>
-                      <div className="row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
-                        {/* Moving accounts between projects is only offered for accounts without a project. */}
-                        {unassigned && movableProjects.length > 0 && <AccountMeta projectId={code} accountId={a.hash} projects={movableProjects} />}
-                        <Link className="btn sm" href={`/accounts/${a.hash}`}>Open</Link>
-                        <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/messages`} title="Messages" aria-label="Messages"><Icon name="message" size={16} /></Link>
-                        <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/automations`} title={`Automations (${act?.automations ?? 0} active)`} aria-label="Automations"><Icon name="zap" size={16} /></Link>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            {accounts.length === 0 && (
-              <tr><td colSpan={10}>
-                <div className="empty">
-                  <span className="empty-ico"><Icon name="instagram" size={24} /></span>
-                  <b>{unassigned ? "Every account belongs to a project" : "No accounts linked yet"}</b>
-                  {!unassigned && <span className="muted">Use “Connect Instagram”, or send the account owner the connect link (copy it from the buttons above).</span>}
-                </div>
-              </td></tr>
-            )}
-          </tbody>
-        </table>
+      {/* Accounts without a project are listed here so each can be moved; a project's own accounts
+          have their own "Accounts" page in the sidebar. */}
+      {unassigned ? (
+        <ProjectAccountsTable accounts={accounts} moveTo={canManage ? { projectId: code, projects: movable } : undefined}
+          empty={<div className="empty"><span className="empty-ico"><Icon name="instagram" size={24} /></span><b>Every account belongs to a project</b></div>} />
+      ) : accounts.length === 0 && (
+        <div className="card">
+          <div className="empty">
+            <span className="empty-ico"><Icon name="instagram" size={24} /></span>
+            <b>No accounts linked yet</b>
+            <span className="muted">Use “Connect Instagram”, or send the account owner the connect link (copy it from the buttons above).</span>
+          </div>
         </div>
-      </div>
-
-      {/* Who has access is for the people who manage it; a user can't change it. */}
-      {!unassigned && user.role !== "user" && (
-        <ProjectPeople projectId={code} members={members} candidates={candidates} canManage={canManage}
-          meId={user.hash} ownerName={project.ownerName} />
       )}
 
       {accounts.length > 0 && (
