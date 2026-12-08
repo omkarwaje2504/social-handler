@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { isAdminRole, requireUser } from "@/lib/auth";
+import { can, isAdminRole, requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { decodeHash } from "@/lib/hash";
 import { Kpi } from "@/components/charts";
@@ -25,6 +25,9 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const user = await requireUser();
   const { owner, status = "all", q = "" } = await searchParams;
   const isSuper = user.role === "super_admin";
+  // Users only see active projects they were given; totals and status tabs would just repeat Home.
+  const isUser = user.role === "user";
+  const mayExport = can(user, "manage");
 
   const scope = isSuper ? sql`true`
     : user.role === "admin" ? sql`p.owner_id = ${user.id}`
@@ -92,23 +95,23 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         {isAdminRole(user) && <div className="page-actions"><ProjectFormButton label="New project" admins={admins} isSuper={isSuper} /></div>}
       </div>
 
-      <div className="kpis k5">
+      {!isUser && <div className="kpis k5">
         <Kpi label="Active projects" value={counts.active} sub={counts.closed ? `${counts.closed} closed` : "none closed"} />
         <Kpi label="Linked accounts" value={totals.accounts} sub="in active projects" />
         <Kpi label="Total followers" value={fmtCompact(totals.followers)} sub="across accounts" />
         <Kpi label="Posts & reels" value={totals.posts} sub="synced" />
         <Kpi label="Views" value={fmtCompact(totals.views)} sub="all content" />
-      </div>
+      </div>}
 
       <div className="card table-card">
         <div className="table-toolbar">
-          <div className="tabs" role="tablist">
+          {!isUser && <div className="tabs" role="tablist">
             {(["all", "active", "closed"] as const).map((t) => (
               <Link key={t} href={link({ status: t })} className={`tab${tab === t ? " on" : ""}`} role="tab" aria-selected={tab === t}>
                 {t === "all" ? "All" : t === "active" ? "Active" : "Closed"} <em>{counts[t]}</em>
               </Link>
             ))}
-          </div>
+          </div>}
           <form method="get" className="toolbar-form" style={{ justifyContent: "flex-end" }}>
             {tab !== "all" && <input type="hidden" name="status" value={tab} />}
             <input name="q" defaultValue={q} placeholder="Search name, brand, company, agency…" aria-label="Search projects" className="search-input" />
@@ -129,7 +132,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             <thead>
               <tr>
                 <th>Project</th>{isSuper && <th>Owner</th>}<th className="num">Accounts</th><th>Followers</th><th className="num">Posts</th>
-                <th className="num">Views</th><th className="num">Users</th><th>Status</th><th></th>
+                <th className="num">Views</th><th className="num">Users</th>{!isUser && <th>Status</th>}<th></th>
               </tr>
             </thead>
             <tbody>
@@ -168,11 +171,11 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                     <td className="num">{p.posts.toLocaleString()}</td>
                     <td className="num">{fmtCompact(Number(p.views))}</td>
                     <td className="num">{p.members}</td>
-                    <td>
+                    {!isUser && <td>
                       {closed
                         ? <span className="pill pill-closed" title={p.closedAt ? `Closed ${p.closedAt.toLocaleDateString()}` : undefined}>Closed</span>
                         : <span className="pill pill-active">Active</span>}
-                    </td>
+                    </td>}
                     <td>
                       <div className="row-actions">
                         {openable ? (
@@ -180,7 +183,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                             <Link className="btn sm" href={`/projects/${p.id}`}>Open</Link>
                             {canSettings && <Link className="btn secondary sm icon-btn" href={`/projects/${p.id}/settings`} title="Settings" aria-label="Settings"><Icon name="settings" size={16} /></Link>}
                             {isSuper && closed && <Link className="btn secondary sm" href={`/projects/${p.id}/settings`}>Reactivate</Link>}
-                            {!closed && <Link className="btn secondary sm icon-btn" href={`/projects/${p.id}/export`} title="Export CSV" aria-label="Export CSV"><Icon name="download" size={16} /></Link>}
+                            {!closed && mayExport && <Link className="btn secondary sm icon-btn" href={`/projects/${p.id}/export`} title="Export CSV" aria-label="Export CSV"><Icon name="download" size={16} /></Link>}
                           </>
                         ) : (
                           <span className="muted closed-note">Closed by a super admin</span>
@@ -192,7 +195,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
               })}
               {projects.length === 0 && (
                 <tr>
-                  <td colSpan={isSuper ? 9 : 8}>
+                  <td colSpan={isSuper ? 9 : isUser ? 7 : 8}>
                     <div className="empty">
                       <span className="empty-ico"><Icon name="folder" size={24} /></span>
                       <b>{filtered ? "No projects match these filters" : tab === "closed" ? "No closed projects" : "No projects yet"}</b>

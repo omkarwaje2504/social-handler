@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { BRAND } from "@/lib/brand";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
+import { runJobsIfDue } from "@/lib/scheduler";
 import Script from "next/script";
 import { Suspense } from "react";
 import { sql } from "@/lib/db";
@@ -59,6 +60,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   let accounts: SidebarAccount[] = [];
   let projects: SidebarProject[] = [];
   if (user) {
+    // Scheduled posts and account refreshes run after page views (at most once a minute), since
+    // serverless hosts have no always-on process. See runJobsIfDue.
+    after(() => runJobsIfDue().catch((e) => console.warn("jobs failed", (e as Error).message)));
     const ids = await projectIdsFor(user);
     const scope = scopeSql(ids, "a.project_id");
     // Both sidebar lists load at once rather than one after the other.

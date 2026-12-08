@@ -38,12 +38,29 @@ export async function publishDue() {
   }
 }
 
-/** Keep every account's numbers (and daily snapshots) fresh. */
-export async function autoSync() {
+/** Keep every account's numbers (and daily snapshots) fresh. limit: at most this many accounts per run. */
+export async function autoSync(limit?: number) {
   const cutoff = new Date(Date.now() - AUTO_SYNC_HOURS * 60 * 60 * 1000);
   const stale = await sql<{ id: number }[]>`
-    select id from accounts where last_synced_at is null or last_synced_at < ${cutoff}`;
+    select id from accounts where last_synced_at is null or last_synced_at < ${cutoff}
+    order by last_synced_at nulls first ${limit ? sql`limit ${limit}` : sql``}`;
   for (const a of stale) await syncAccount(a.id).catch((e) => console.warn("auto-sync failed", e.message));
+}
+
+/**
+ * Background work on hosts without a long-running server (Vercel): called after page views, at most
+ * once a minute across all servers (a lease row in rate_limits). Publishes due posts and refreshes a
+ * couple of stale accounts. The daily cron (/api/cron) is the safety net when nobody is using the app.
+ */
+export async function runJobsIfDue() {
+  const [lease] = await sql`
+    insert into rate_limits (key, window_start, count) values ('jobs:tick', now(), 1)
+    on conflict (key) do update set window_start = now(), count = rate_limits.count + 1
+      where rate_limits.window_start < now() - interval '60 seconds'
+    returning key`;
+  if (!lease) return; // another request ran the jobs in the last minute
+  await publishDue().catch((e) => console.warn("publishDue failed", (e as Error).message));
+  await autoSync(2).catch((e) => console.warn("autoSync failed", (e as Error).message));
 }
 
 const g = globalThis as unknown as { __shScheduler?: NodeJS.Timeout; __shRunning?: boolean };

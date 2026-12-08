@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { can, requireUser } from "@/lib/auth";
+import { can, canManageProject, requireUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
@@ -140,7 +140,8 @@ export default async function UserDashboard({
         <div className="spacer" />
         {can(me, "manage") && <SyncButton accountId={id} />}
         <Link className="btn secondary" href={`/accounts/${id}/profile`}>Open profile</Link>
-        <AccountActions accountId={id} username={account.username} canReconnect={can(me, "connect")} />
+        <AccountActions accountId={id} username={account.username} canReconnect={can(me, "connect")}
+          canRemove={account.projectId ? await canManageProject(me, account.projectId) : me.role === "super_admin"} />
       </div>
 
       {!account.lastSyncedAt && <SyncingNotice />}
@@ -163,33 +164,39 @@ export default async function UserDashboard({
       {/* ------------------------------------------------------------ Growth */}
       <section id="growth" className="dash-section">
         <h2>Follower growth & total engagement</h2>
+        {/* Four headline numbers; the rest is one click away (progressive disclosure). */}
         <div className="grid">
           <Stat label="Followers" value={account.followersCount} />
           <Stat label="New followers (7 days)" value={followersD.week} hint="From daily snapshots" />
-          <Stat label="New followers (30 days)" value={followersD.month} />
-          <Stat label="Follows / unfollows (28d)" value={t28?.follows_and_unfollows} />
-          <Stat label="Total engagement" value={allEngagement} hint="Likes + comments + shares + saves + reposts on all posts" />
-          <Stat label="Engagement rate" value={engagementRate} hint="Engagement per post ÷ followers" />
           <Stat label="Accounts reached (28d)" value={t28?.reach} hint="Unique accounts" />
-          <Stat label="Accounts engaged (28d)" value={t28?.accounts_engaged} />
-          <Stat label="Profile views (28d)" value={t28?.profile_views} />
-          <Stat label="Link taps (28d)" value={t28?.profile_links_taps} />
+          <Stat label="Engagement rate" value={engagementRate} hint="Engagement per post ÷ followers" />
         </div>
-        <div className="card" style={{ overflowX: "auto", marginTop: 16 }}>
-          <table className="period-table">
-            <thead><tr><th>Day-wise</th>{PERIODS.map((p) => <th key={p}>{PERIOD_LABEL[p]}</th>)}</tr></thead>
-            <tbody>
-              <DeltaRow label="New followers" values={followersD} />
-              <DeltaRow label="Likes gained" values={likesD} />
-              <DeltaRow label="Comments gained" values={commentsD} />
-              <DeltaRow label="Posts published" values={postsP} plain />
-              <DeltaRow label="Reels published" values={reelsP} plain />
-              <DeltaRow label="Scheduled posts sent" values={publishedP} plain />
-            </tbody>
-          </table>
-        </div>
+        <details className="more-metrics">
+          <summary>More numbers: engagement, profile activity and day-by-day changes</summary>
+          <div className="grid">
+            <Stat label="New followers (30 days)" value={followersD.month} />
+            <Stat label="Follows / unfollows (28d)" value={t28?.follows_and_unfollows} />
+            <Stat label="Total engagement" value={allEngagement} hint="Likes + comments + shares + saves + reposts on all posts" />
+            <Stat label="Accounts engaged (28d)" value={t28?.accounts_engaged} />
+            <Stat label="Profile views (28d)" value={t28?.profile_views} />
+            <Stat label="Link taps (28d)" value={t28?.profile_links_taps} />
+          </div>
+          <div className="card" style={{ overflowX: "auto", marginTop: 16 }}>
+            <table className="period-table">
+              <thead><tr><th>Day-wise</th>{PERIODS.map((p) => <th key={p}>{PERIOD_LABEL[p]}</th>)}</tr></thead>
+              <tbody>
+                <DeltaRow label="New followers" values={followersD} />
+                <DeltaRow label="Likes gained" values={likesD} />
+                <DeltaRow label="Comments gained" values={commentsD} />
+                <DeltaRow label="Posts published" values={postsP} plain />
+                <DeltaRow label="Reels published" values={reelsP} plain />
+                <DeltaRow label="Scheduled posts sent" values={publishedP} plain />
+              </tbody>
+            </table>
+          </div>
+        </details>
         <div className="charts-2">
-          <LineChart title="Followers over time" points={followersSeries} valueLabel="Followers" empty="Builds up from daily syncs; check back tomorrow." />
+          <LineChart title="Followers over time" points={followersSeries} valueLabel="Followers" empty="Follower history starts with today's sync and grows by one point a day. Check back tomorrow." />
           <LineChart
             title="Daily reach (30 days)"
             points={reachSeries.ok ? reachSeries.data.map((d) => ({ label: d.day.slice(5), value: d.value })) : []}

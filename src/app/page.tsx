@@ -92,13 +92,11 @@ export default async function Dashboard() {
           <AttentionPanel items={attention} />
         </div>
       ) : (<>
-      <div className="kpis k6">
+      <div className="kpis k4">
         <Kpi label="Followers" value={h.followers} delta={week} sub={week == null ? "change shows after a week of syncs" : "in 7 days"} spark={trend.values.slice(-14)} hint="All accounts together" />
-        <Kpi label="Posts & reels published" value={h.posts30} delta={pct(h.posts30, h.postsPrev)} deltaSuffix="%" sub="vs previous 30 days" />
-        <Kpi label="Views on new content" value={fmtCompact(h.views30)} delta={pct(h.views30, h.viewsPrev)} deltaSuffix="%" sub="vs previous 30 days" hint="Views of posts and reels published in the last 30 days" />
-        <Kpi label="Engagement rate" value={h.engagementRate == null ? null : `${h.engagementRate.toFixed(2)}%`} sub="likes + comments per post ÷ followers" />
-        <Kpi label="Auto-DMs sent" value={h.dms30} delta={pct(h.dms30, h.dmsPrev)} deltaSuffix="%" sub="vs previous 30 days" />
-        <Kpi label="Unanswered chats" value={h.unread} sub={h.scheduled ? `${h.scheduled} post(s) scheduled` : "nothing scheduled"} hint="Conversations with unread messages" />
+        <Kpi label="Posts & reels published" value={h.posts30} delta={pct(h.posts30, h.postsPrev)} deltaSuffix="%" sub="last 30 days" />
+        <Kpi label="Views on new content" value={fmtCompact(h.views30)} delta={pct(h.views30, h.viewsPrev)} deltaSuffix="%" sub="last 30 days" hint="Views of posts and reels published in the last 30 days" />
+        <Kpi label="Unanswered chats" value={h.unread} sub={h.unread ? "waiting for a reply" : "inbox is clear"} hint="Conversations with unread messages" />
       </div>
 
       <div className="dash-grid">

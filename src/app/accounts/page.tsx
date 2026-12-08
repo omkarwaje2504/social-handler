@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { projectIdsFor, requireUser, scopeSql } from "@/lib/auth";
+import { can, projectIdsFor, requireUser, scopeSql } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { decodeHash } from "@/lib/hash";
 import { ACCOUNT_TYPES, accountTypeOf } from "@/lib/account-types";
@@ -87,6 +87,12 @@ export default async function AccountsPage({
   );
 
   const totalFollowers = rows.reduce((t, r) => t + (r.followersCount ?? 0), 0);
+  // Only offer filters and columns that tell accounts apart for this person.
+  const showProject = projects.length > 1 || user.role === "super_admin" || !!project;
+  const typesHere = ACCOUNT_TYPES.filter((t) => rows.some((r) => r.accountType === t.key));
+  const showType = typesHere.length > 1 || !!type;
+  const showDesignation = rows.some((r) => r.designation);
+  const mayMessages = can(user, "messages"), mayEngage = can(user, "engage");
 
   return (
     <div className="shell">
@@ -99,15 +105,19 @@ export default async function AccountsPage({
 
       <form className="card filters" method="get">
         <input name="q" defaultValue={q} placeholder="Search username, name, designation…" aria-label="Search accounts" />
-        <select name="project" defaultValue={project} aria-label="Project">
-          <option value="">All projects</option>
-          {projects.map((p) => <option key={p.hash} value={p.hash}>{p.name}</option>)}
-          {user.role === "super_admin" && <option value="none">No project</option>}
-        </select>
-        <select name="type" defaultValue={type} aria-label="Account type">
-          <option value="">All types</option>
-          {ACCOUNT_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-        </select>
+        {showProject && (
+          <select name="project" defaultValue={project} aria-label="Project">
+            <option value="">All projects</option>
+            {projects.map((p) => <option key={p.hash} value={p.hash}>{p.name}</option>)}
+            {user.role === "super_admin" && <option value="none">No project</option>}
+          </select>
+        )}
+        {showType && (
+          <select name="type" defaultValue={type} aria-label="Account type">
+            <option value="">All types</option>
+            {(type ? ACCOUNT_TYPES : typesHere).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+        )}
         <input type="hidden" name="sort" value={sort} />
         <input type="hidden" name="dir" value={dir} />
         <button type="submit">Filter</button>
@@ -118,7 +128,7 @@ export default async function AccountsPage({
         <table className="perf-table accounts-table">
           <thead>
             <tr>
-              <Th k="name">Account</Th><Th k="project">Project</Th><th>Type</th><th>Designation</th>
+              <Th k="name">Account</Th>{showProject && <Th k="project">Project</Th>}{showType && <th>Type</th>}{showDesignation && <th>Designation</th>}
               <Th k="followers">Followers</Th><Th k="posts">Posts</Th><th>Reels</th><Th k="views">Views</Th>
               <Th k="engagement">Engagement</Th><Th k="dms">Auto-DMs</Th><th>Inbox</th><th>Synced</th><th></th>
             </tr>
@@ -135,9 +145,9 @@ export default async function AccountsPage({
                       <span><b>@{a.username}</b>{a.name && <span className="muted">{a.name}</span>}</span>
                     </Link>
                   </td>
-                  <td>{a.projectId ? <Link href={`/projects/${a.projectHash}`}>{a.projectName}</Link> : <Link href="/projects/unassigned" className="muted">none</Link>}</td>
-                  <td style={{ whiteSpace: "nowrap" }}><img src={t.icon} alt="" className="type-ico" />{t.label}</td>
-                  <td>{a.designation || "–"}</td>
+                  {showProject && <td>{a.projectId ? <Link href={`/projects/${a.projectHash}`}>{a.projectName}</Link> : <Link href="/projects/unassigned" className="muted">none</Link>}</td>}
+                  {showType && <td style={{ whiteSpace: "nowrap" }}><img src={t.icon} alt="" className="type-ico" />{t.label}</td>}
+                  {showDesignation && <td>{a.designation || "–"}</td>}
                   <td>{(a.followersCount ?? 0).toLocaleString()}</td>
                   <td>{a.posts.toLocaleString()}</td>
                   <td>{a.reels.toLocaleString()}</td>
@@ -149,8 +159,8 @@ export default async function AccountsPage({
                   <td>
                     <div className="row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
                       <Link className="btn" href={`/accounts/${a.hash}`}>Open</Link>
-                      <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/messages`} title="Messages" aria-label="Messages"><Icon name="message" size={16} /></Link>
-                      <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/automations`} title="Automations" aria-label="Automations"><Icon name="zap" size={16} /></Link>
+                      {mayMessages && <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/messages`} title="Messages" aria-label="Messages"><Icon name="message" size={16} /></Link>}
+                      {mayEngage && <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/automations`} title="Automations" aria-label="Automations"><Icon name="zap" size={16} /></Link>}
                     </div>
                   </td>
                 </tr>

@@ -14,6 +14,7 @@ const PUBLIC = [
   "/api/auth/login",
   "/api/auth/instagram", // also covers /api/auth/instagram/callback and /choose
   "/api/webhooks",
+  "/api/cron", // checks CRON_SECRET itself
   "/uploads",
   // SEO / PWA assets: crawlers, link previews and "add to home screen" fetch these without a login.
   "/icon.svg",

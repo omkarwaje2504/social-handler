@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import type { ScheduledPostDoc } from "@/lib/models";
 import { CancelScheduledButton } from "@/components/CancelScheduledButton";
 import { decodeHash } from "@/lib/hash";
+import { Icon } from "@/components/Icon";
 
 export default async function ScheduledPage({ params }: { params: Promise<{ id: string }> }) {
   await connection();
@@ -45,11 +46,18 @@ export default async function ScheduledPage({ params }: { params: Promise<{ id: 
                 <td>{s.status === "pending" && <CancelScheduledButton id={s.hash} />}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={6} className="muted">Nothing scheduled yet.</td></tr>}
+            {rows.length === 0 && (
+              <tr><td colSpan={6}>
+                <div className="empty">
+                  <span className="empty-ico"><Icon name="calendar" size={24} /></span>
+                  <b>Nothing scheduled</b>
+                  <span className="muted">Pick a date and time when you create a post, and it shows up here until it goes out.</span>
+                </div>
+              </td></tr>
+            )}
           </tbody>
         </table>
       </div>
-      <p className="muted">Scheduled posts are published by the app server, so keep it (and the tunnel) running at the scheduled time.</p>
     </>
   );
 }

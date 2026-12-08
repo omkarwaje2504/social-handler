@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requirePermission, requireUser } from "@/lib/auth";
+import { can, requirePermission, requireUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
@@ -17,7 +17,8 @@ export default async function MessagesPage({
 }) {
   await connection();
   const { id } = await params;
-  requirePermission(await requireUser(), "messages");
+  const me = await requireUser();
+  requirePermission(me, "messages");
   const { user } = await searchParams;
   const aid = decodeHash("accounts", id); // id in the URL is the account's code
   if (!aid) notFound();
@@ -67,7 +68,7 @@ export default async function MessagesPage({
       <div className="page-head">
         <h1>Messages · @{account.username}</h1>
         <div className="spacer" />
-        <Link className="btn secondary" href={`/accounts/${id}/automations`}><Icon name="zap" size={16} />Automations</Link>
+        {can(me, "engage") && <Link className="btn secondary" href={`/accounts/${id}/automations`}><Icon name="zap" size={16} />Automations</Link>}
         <Link className="btn secondary" href={`/accounts/${id}`}><Icon name="chart" size={16} />Analytics</Link>
       </div>
       <Inbox

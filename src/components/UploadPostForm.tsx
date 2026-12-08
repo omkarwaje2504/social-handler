@@ -131,7 +131,7 @@ export function UploadPostForm({ accountId }: { accountId: string }) {
         <label>Schedule for later (optional)</label>
         <input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} />
         <p className="muted" style={{ marginTop: 4 }}>
-          Leave empty to publish now. Scheduled posts go out automatically while the app server is running.
+          Leave empty to publish now. Scheduled posts go out within a minute or two of their time while the app is in use, and at the latest by the next daily run.
         </p>
       </div>
       <div className="row">

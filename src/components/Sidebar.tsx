@@ -12,7 +12,7 @@ export type SidebarProject = { id: string; name: string; accounts: number };
 export type SidebarUser = { name: string; email: string; role: "super_admin" | "admin" | "user"; designation: string; permissions: string[] };
 
 const ROLE: Record<SidebarUser["role"], string> = { super_admin: "Super admin", admin: "Admin", user: "User" };
-const MAX_PROJECTS = 6;
+const MAX_ACCOUNTS = 6;
 
 function NavLink({ href, icon, label, active, badge }: { href: string; icon: IconName; label: string; active: boolean; badge?: number }) {
   return (
@@ -57,8 +57,11 @@ export function Sidebar({ accounts, projects, user }: { accounts: SidebarAccount
   if (!isAccountArea && !WORKSPACE.test(path)) return null;
   const canManagePeople = user.role !== "user";
   const may = (p: Permission) => hasPermission(user.role, user.permissions, p);
-  const currentProject = path.match(/^\/projects\/([a-z0-9]{7,32})/)?.[1];
-  const title = current ? `@${current.username}` : path === "/" ? "Dashboard" : path.startsWith("/projects") ? "Projects"
+  const projectMatch = path.match(/^\/projects\/([a-z0-9]{7,32})(\/.*)?$/);
+  const project = projectMatch && projectMatch[1] !== "unassigned" ? projects.find((p) => p.id === projectMatch[1]) : undefined;
+  const projectSub = projectMatch?.[2] ?? "";
+  const projectAccounts = project ? accounts.filter((a) => a.projectId === project.id) : [];
+  const title = current ? `@${current.username}` : project ? project.name : path === "/" ? (user.role === "user" ? "Home" : "Dashboard") : path.startsWith("/projects") ? "Projects"
     : path.startsWith("/users") ? "Users" : path.startsWith("/directory") ? "Directory" : path.startsWith("/accounts") ? "Accounts" : "";
 
   return (
@@ -84,64 +87,68 @@ export function Sidebar({ accounts, projects, user }: { accounts: SidebarAccount
         </div>
 
         <nav className="side-nav">
-          {isAccountArea ? (
+          {/* The menu follows where you are: the main menu on workspace pages, the project's menu inside a
+              project, and the account's menu inside an account. Each has a way back one level. */}
+          {current ? (
             <>
-              <Link href={current?.projectId ? `/projects/${current.projectId}` : "/projects"} className="side-back">
-                <Icon name="chevronLeft" size={16} /><span>{current?.projectName ?? "All projects"}</span>
+              <Link href={current.projectId ? `/projects/${current.projectId}` : "/projects"} className="side-back">
+                <Icon name="chevronLeft" size={16} /><span>{current.projectName ?? "All projects"}</span>
               </Link>
-              {current && (
-                <>
-                  <Link href={`${base}/profile`} className={`side-user${sub.startsWith("/profile") ? " active" : ""}`} title="Open profile & posts">
-                    <Avatar pic={current.pic} size={38} />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="side-user-name">@{current.username}</div>
-                      {current.name && <div className="muted" style={{ fontSize: 12 }}>{current.name}</div>}
-                    </div>
-                  </Link>
-                  <div className="side-sub-heading">Overview</div>
-                  <NavLink href={base} icon="chart" label="Analytics" active={sub === "" || sub === "/analytics"} />
-                  {may("publish") && <div className="side-sub-heading">Content</div>}
-                  {may("publish") && <NavLink href={`${base}/create`} icon="plus" label="Create post" active={sub === "/create"} />}
-                  {may("publish") && <NavLink href={`${base}/scheduled`} icon="calendar" label="Scheduled" active={sub === "/scheduled"} />}
-                  {(may("messages") || may("engage")) && <div className="side-sub-heading">Engage</div>}
-                  {may("messages") && <NavLink href={`${base}/messages`} icon="message" label="Messages" active={sub.startsWith("/messages")} />}
-                  {may("engage") && <NavLink href={`${base}/automations`} icon="zap" label="Auto-DM automations" active={sub === "/automations"} />}
-                </>
-              )}
+              <Link href={`${base}/profile`} className={`side-user${sub.startsWith("/profile") ? " active" : ""}`} title="Open profile & posts">
+                <Avatar pic={current.pic} size={38} />
+                <div style={{ minWidth: 0 }}>
+                  <div className="side-user-name">@{current.username}</div>
+                  {current.name && <div className="muted" style={{ fontSize: 12 }}>{current.name}</div>}
+                </div>
+              </Link>
+              <div className="side-sub-heading">Overview</div>
+              <NavLink href={base} icon="chart" label="Analytics" active={sub === "" || sub === "/analytics"} />
+              <NavLink href={`${base}/profile`} icon="grid" label="Profile & posts" active={sub.startsWith("/profile")} />
+              {may("publish") && <div className="side-sub-heading">Content</div>}
+              {may("publish") && <NavLink href={`${base}/create`} icon="plus" label="Create post" active={sub === "/create"} />}
+              {may("publish") && <NavLink href={`${base}/scheduled`} icon="calendar" label="Scheduled" active={sub === "/scheduled"} />}
+              {(may("messages") || may("engage")) && <div className="side-sub-heading">Engage</div>}
+              {may("messages") && <NavLink href={`${base}/messages`} icon="message" label="Messages" active={sub.startsWith("/messages")} />}
+              {may("engage") && <NavLink href={`${base}/automations`} icon="zap" label="Auto-DM automations" active={sub === "/automations"} />}
+            </>
+          ) : project ? (
+            <>
+              <Link href="/projects" className="side-back">
+                <Icon name="chevronLeft" size={16} /><span>{user.role === "user" ? "My projects" : "All projects"}</span>
+              </Link>
+              <div className="side-project-head">
+                <span className="side-proj">{project.name.slice(0, 1).toUpperCase()}</span>
+                <b title={project.name}>{project.name}</b>
+              </div>
+              <NavLink href={`/projects/${project.id}`} icon="dashboard" label="Overview" active={projectSub === ""} />
+              {may("manage") && <NavLink href={`/projects/${project.id}/export`} icon="download" label="Export" active={projectSub === "/export"} />}
+              {canManagePeople && <NavLink href={`/projects/${project.id}/settings`} icon="settings" label="Settings" active={projectSub === "/settings"} />}
+              <div className="side-sub-heading">Accounts{projectAccounts.length ? ` (${projectAccounts.length})` : ""}</div>
+              {projectAccounts.length ? projectAccounts.map((a) => (
+                <Link key={a.id} href={`/accounts/${a.id}`} title={a.name || `@${a.username}`}>
+                  <Avatar pic={a.pic} size={22} />
+                  <span className="side-proj-name">@{a.username}</span>
+                </Link>
+              )) : <span className="side-empty">No accounts connected yet</span>}
             </>
           ) : (
             <>
               <NavLink href="/" icon="dashboard" label={user.role === "user" ? "Home" : "Dashboard"} active={path === "/"} />
-              <NavLink href="/projects" icon="folder" label={user.role === "user" ? "My projects" : "Projects"} active={path === "/projects" || (path.startsWith("/projects") && !currentProject)} badge={projects.length} />
+              <NavLink href="/projects" icon="folder" label={user.role === "user" ? "My projects" : "Projects"} active={path.startsWith("/projects")} badge={projects.length} />
               <NavLink href="/accounts" icon="instagram" label="Accounts" active={path === "/accounts"} />
               {canManagePeople && <NavLink href="/users" icon="users" label={user.role === "admin" ? "My team" : "Users"} active={path.startsWith("/users")} />}
               {canManagePeople && <NavLink href="/directory" icon="building" label="Directory" active={path.startsWith("/directory")} />}
-
-              {/* A user works on accounts, so their shortcut list is accounts (projects are one click away
-                  under My projects); admins get their recent projects. */}
+              {/* A user works on accounts, so they get a shortcut list of them. */}
               {user.role === "user" && accounts.length > 0 && (
                 <div className="side-projects">
                   <div className="side-sub-heading">Your accounts</div>
-                  {accounts.slice(0, MAX_PROJECTS).map((a) => (
+                  {accounts.slice(0, MAX_ACCOUNTS).map((a) => (
                     <Link key={a.id} href={`/accounts/${a.id}`} title={[a.name, a.projectName].filter(Boolean).join(" · ") || `@${a.username}`}>
                       <Avatar pic={a.pic} size={22} />
                       <span className="side-proj-name">@{a.username}</span>
                     </Link>
                   ))}
-                  {accounts.length > MAX_PROJECTS && <Link href="/accounts" className="side-more">View all {accounts.length} accounts</Link>}
-                </div>
-              )}
-              {user.role !== "user" && projects.length > 0 && (
-                <div className="side-projects">
-                  <div className="side-sub-heading">Recent projects</div>
-                  {projects.slice(0, MAX_PROJECTS).map((p) => (
-                    <Link key={p.id} href={`/projects/${p.id}`} className={currentProject === p.id ? "active" : ""} title={p.name}>
-                      <span className="side-proj">{p.name.slice(0, 1).toUpperCase()}</span>
-                      <span className="side-proj-name">{p.name}</span>
-                      <em className="side-count">{p.accounts}</em>
-                    </Link>
-                  ))}
-                  {projects.length > MAX_PROJECTS && <Link href="/projects" className="side-more">View all {projects.length} projects</Link>}
+                  {accounts.length > MAX_ACCOUNTS && <Link href="/accounts" className="side-more">View all {accounts.length} accounts</Link>}
                 </div>
               )}
             </>

@@ -32,12 +32,16 @@ export async function followerTrend(accIds: number[], days = 30) {
     for (const s of list) { if (s.day <= key) last = s.followers; else break; }
     return last;
   };
+  // The line starts on the first day any account has history. An account whose history starts later
+  // counts with its first known value before that, so connecting (or first syncing) an account
+  // doesn't show up as a jump in followers.
   const totals = dates.map((d) => {
     const key = dayKey(d);
     let total = 0, any = false;
     for (const list of byAcc.values()) {
       const v = lastOn(list, key);
-      if (v != null) { total += v; any = true; }
+      if (v != null) any = true;
+      total += v ?? list[0]?.followers ?? 0;
     }
     return any ? total : null;
   });

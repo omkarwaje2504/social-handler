@@ -88,10 +88,9 @@ export function UsersManager({
                 <td><span className={`badge ${p.role === "user" ? "" : "pending"}`}>{ROLE[p.role]}</span></td>
                 <td>{p.designation || "–"}</td>
                 <td style={{ maxWidth: 260 }}>
-                  {p.role !== "user" ? <span className="muted">Everything</span>
-                    : p.permissions.length === PERMISSIONS.length ? <span className="muted">All activities</span>
-                    : p.permissions.length ? PERMISSIONS.filter((x) => p.permissions.includes(x)).map((x) => <span key={x} className="chip-link">{PERMISSION_LABEL[x].label}</span>)
-                    : <span className="muted">View only</span>}
+                  <span className="muted" title={p.role === "user" ? PERMISSIONS.filter((x) => p.permissions.includes(x)).map((x) => PERMISSION_LABEL[x].label).join(", ") || "View only" : undefined}>
+                    {canDoSummary(p)}
+                  </span>
                 </td>
                 <td style={{ maxWidth: 320 }}>
                   {p.role === "super_admin" ? <span className="muted">All projects</span>
@@ -217,20 +216,6 @@ function PersonForm({ person, projects, isSuper, meId, onClose }: { person: Pers
             <input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} /> Active (can sign in)
           </label>
         )}
-        {showPerms && (
-          <>
-            <label style={{ marginTop: 12 }}>What they can do <span className="muted">(viewing analytics and posts is always allowed)</span></label>
-            <div className="people-pick">
-              {PERMISSIONS.map((x) => (
-                <label key={x} className="check people-opt">
-                  <input type="checkbox" checked={perms.includes(x)}
-                    onChange={(e) => setPerms(e.target.checked ? PERMISSIONS.filter((y) => y === x || perms.includes(y)) : perms.filter((y) => y !== x))} />
-                  <span><b>{PERMISSION_LABEL[x].label}</b><span className="muted">{PERMISSION_LABEL[x].hint}</span></span>
-                </label>
-              ))}
-            </div>
-          </>
-        )}
         {showProjects && (
           <>
             <label style={{ marginTop: 12 }}>{isSuper ? "Project access" : "Access to your projects"} ({projectIds.length})</label>
@@ -245,6 +230,20 @@ function PersonForm({ person, projects, isSuper, meId, onClose }: { person: Pers
             </div>
           </>
         )}
+        {showPerms && (
+          <>
+            <label style={{ marginTop: 12 }}>What they can do <span className="muted">(viewing analytics and posts is always allowed)</span></label>
+            <div className="perm-grid">
+              {PERMISSIONS.map((x) => (
+                <label key={x} className="check people-opt">
+                  <input type="checkbox" checked={perms.includes(x)}
+                    onChange={(e) => setPerms(e.target.checked ? PERMISSIONS.filter((y) => y === x || perms.includes(y)) : perms.filter((y) => y !== x))} />
+                  <span><b>{PERMISSION_LABEL[x].label}</b><span className="muted">{PERMISSION_LABEL[x].hint}</span></span>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
         {error && <div className="error">{error}</div>}
         <div className="row modal-foot">
           {person && isSuper && !self && <button type="button" className="danger" onClick={remove} style={{ marginRight: "auto" }}>Delete</button>}
@@ -254,4 +253,15 @@ function PersonForm({ person, projects, isSuper, meId, onClose }: { person: Pers
       </form>
     </Modal>
   );
+}
+
+/** "Can do" column: one short line instead of a chip per permission. */
+function canDoSummary(p: PersonRow) {
+  if (p.role !== "user") return "Everything";
+  const has = PERMISSIONS.filter((x) => p.permissions.includes(x));
+  if (has.length === PERMISSIONS.length) return "All activities";
+  if (!has.length) return "View only";
+  const missing = PERMISSIONS.filter((x) => !has.includes(x));
+  if (missing.length <= 2) return `All except ${missing.map((x) => PERMISSION_LABEL[x].label.toLowerCase()).join(" and ")}`;
+  return has.map((x) => PERMISSION_LABEL[x].label).join(", ");
 }

@@ -469,3 +469,15 @@ a.mini-row:hover { background: var(--surface-2); }
 .account-cards .project-card-stats div { background: var(--surface); }
 .account-cards .project-card-head { color: inherit; text-decoration: none; }
 .account-cards img.proj-avatar { object-fit: cover; }
+/* Permission tick boxes in the user form: all visible at once, two columns when there's room. */
+.perm-grid { display: grid; gap: 4px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 6px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); }
+/* Project chips in tables stay on one line. */
+.chip-link { white-space: nowrap; }
+
+/* "More numbers" fold on account analytics. */
+.more-metrics { margin-top: 12px; }
+.more-metrics > summary { cursor: pointer; color: var(--accent-text); font-size: 13.5px; font-weight: 600; padding: 6px 0; list-style: none; }
+.more-metrics > summary::-webkit-details-marker { display: none; }
+.more-metrics > summary::before { content: "▸ "; }
+.more-metrics[open] > summary::before { content: "▾ "; }
+.more-metrics > .grid { margin-top: 8px; }

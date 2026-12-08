@@ -108,8 +108,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
             and not exists (select 1 from project_members m where m.project_id = ${pid} and m.user_id = u.id)
             and u.created_by = ${user.id}
           order by u.name`,
-    // Projects an account can be moved into: the ones this person manages.
-    !canManage ? Promise.resolve([] as { id: string; name: string }[]) : isSuper(user)
+    // Projects an account without a project can be moved into: the ones this person manages.
+    !canManage || !unassigned ? Promise.resolve([] as { id: string; name: string }[]) : isSuper(user)
       ? sql<{ id: string; name: string }[]>`select hash as id, name from projects where status = 'active' order by name`
       : sql<{ id: string; name: string }[]>`select hash as id, name from projects where owner_id = ${user.id} and status = 'active' order by name`,
   ]);
@@ -122,7 +122,6 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
   const totalFollowers = accounts.reduce((t, a) => t + (a.followersCount ?? 0), 0);
 
   const shareUrl = project.connectToken ? `${process.env.APP_URL}/api/auth/instagram?p=${project.connectToken}` : "";
-  const waText = `Please connect your Instagram account to ${project.name} on SMC. Open this link and approve access: ${shareUrl}`;
   const movableProjects = unassigned ? movable : movable.some((p) => p.id === code) ? movable : [{ id: code, name: project.name }, ...movable];
 
   return (
@@ -146,7 +145,6 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
             {canManage && (
               <>
                 <CopyLink url={shareUrl} />
-                <a className="btn secondary" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(waText)}`}><Icon name="send" size={16} />WhatsApp</a>
                 <Link className="btn secondary icon-only" href={`/projects/${code}/settings`} title="Settings" aria-label="Settings"><Icon name="settings" size={17} /></Link>
               </>
             )}
@@ -210,7 +208,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
                     <td>{a.lastSyncedAt ? a.lastSyncedAt.toLocaleDateString() : "never"}</td>
                     <td>
                       <div className="row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
-                        {canManage && movableProjects.length > 1 && <AccountMeta projectId={code} accountId={a.hash} projects={movableProjects} />}
+                        {/* Moving accounts between projects is only offered for accounts without a project. */}
+                        {unassigned && movableProjects.length > 0 && <AccountMeta projectId={code} accountId={a.hash} projects={movableProjects} />}
                         <Link className="btn sm" href={`/accounts/${a.hash}`}>Open</Link>
                         <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/messages`} title="Messages" aria-label="Messages"><Icon name="message" size={16} /></Link>
                         <Link className="btn secondary sm icon-btn" href={`/accounts/${a.hash}/automations`} title={`Automations (${act?.automations ?? 0} active)`} aria-label="Automations"><Icon name="zap" size={16} /></Link>
@@ -233,7 +232,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
         </div>
       </div>
 
-      {!unassigned && (
+      {/* Who has access is for the people who manage it; a user can't change it. */}
+      {!unassigned && user.role !== "user" && (
         <ProjectPeople projectId={code} members={members} candidates={candidates} canManage={canManage}
           meId={user.hash} ownerName={project.ownerName} />
       )}
@@ -241,19 +241,20 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
       {accounts.length > 0 && (
         <>
           <div className="dash-grid" style={{ marginTop: 16 }}>
-            <section className="panel span-8">
+            <section className={`panel ${accounts.length > 1 ? "span-8" : "span-12"}`}>
               <div className="panel-body">
                 <TrendChart title="Follower growth" subtitle="All accounts in this project, last 30 days" labels={trend.labels}
                   series={[{ name: "Followers", values: trend.values }]} hero={fmtCompact(totalFollowers)}
                   empty="Follower history builds up from the daily sync; check back tomorrow." />
               </div>
             </section>
-            <section className="panel span-4">
+            {/* With one account the share is always 100%, so the chart only shows from two accounts. */}
+            {accounts.length > 1 && <section className="panel span-4">
               <div className="panel-body">
                 <BarList bare title="Followers by account" subtitle="Share of the project's audience"
                   points={accounts.map((a) => ({ label: `@${a.username}`, value: a.followersCount ?? 0 }))} empty="No accounts linked yet." />
               </div>
-            </section>
+            </section>}
           </div>
           <div className="dash-grid">
             <section className="panel span-8">

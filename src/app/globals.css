@@ -244,7 +244,7 @@ small { font-size: 12px; }
 @media (min-width: 1280px) {
   .dash-grid > .span-8 { grid-column: span 8; } .dash-grid > .span-7 { grid-column: span 7; }
   .dash-grid > .span-6 { grid-column: span 6; } .dash-grid > .span-5 { grid-column: span 5; }
-  .dash-grid > .span-4 { grid-column: span 4; }
+  .dash-grid > .span-4 { grid-column: span 4; } .dash-grid > .span-12 { grid-column: 1 / -1; }
 }
 @media (min-width: 768px) and (max-width: 1279.98px) {
   .dash-grid > .span-md-6 { grid-column: span 6; }
@@ -461,3 +461,7 @@ a.chip-link:hover { border-color: var(--border-strong); color: var(--text); }
 .sk-block { height: 320px; }
 @keyframes sk-pulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .sk, .nav-progress.on { animation: none; } .nav-progress.on { width: 60%; } }
+/* Project menu header and empty note (Sidebar.tsx). */
+.side-project-head { display: flex; align-items: center; gap: 10px; padding: 10px; margin: 6px 0 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); min-width: 0; }
+.side-project-head b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-empty { display: block; padding: 6px 10px; font-size: 12.5px; color: var(--muted); }
