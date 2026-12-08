@@ -5,6 +5,8 @@ const MESSAGES: Record<string, string> = {
   token: "Instagram did not return access. Please open the link again.",
   wrong_account:
     "This Facebook login doesn't give access to that Instagram account. Log in with the Facebook profile that manages it (or ask its owner to give that profile access), then press Reconnect again.",
+  nothing_new:
+    "Meta only shared accounts that are already connected. Open Connect Instagram again and, in Meta's window, choose \"Edit settings\" (or \"Edit previous settings\") and tick every Page and Instagram account you want to add.",
   no_instagram_account:
     "We couldn't find an Instagram professional account. Make sure it is a Business/Creator account linked to a Facebook Page, then try the link again.",
 };
@@ -21,6 +23,7 @@ export default async function ConnectedPage({ searchParams }: { searchParams: Pr
         {error ? (
           <>
             <h1 style={{ marginBottom: 10 }}>Connection not completed</h1>
+            {error === "nothing_new" && u && <p style={{ marginBottom: 8 }}>Already connected: <b>@{u}</b></p>}
             <p className="muted">{MESSAGES[error] ?? "Something went wrong. Please try the link again."}</p>
           </>
         ) : (

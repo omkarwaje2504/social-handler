@@ -39,6 +39,9 @@ export async function GET(req: Request) {
   dialog.searchParams.set("redirect_uri", redirectUri);
   dialog.searchParams.set("response_type", "code");
   dialog.searchParams.set("state", state);
+  // Meta otherwise reuses the accounts picked last time and skips the picker, so a second
+  // account could never be added. "rerequest" shows the account selection again.
+  dialog.searchParams.set("auth_type", "rerequest");
 
   const jar = await cookies();
   jar.set("ig_oauth_state", state, { httpOnly: true, sameSite: "lax", maxAge: 600, path: "/" });

@@ -116,10 +116,7 @@ export async function GET(req: Request) {
   // Only accounts that aren't connected yet are offered: one connects directly, several go to
   // /connect/choose so the person picks which.
   const fresh = unique.filter((f) => !existing.has(f.igId));
-  if (!fresh.length) {
-    const [first] = existing.values();
-    return finish({ accountId: first, username: unique.map((f) => f.username).join(", @") });
-  }
+  if (!fresh.length) return finish({ error: "nothing_new", username: unique.map((f) => f.username).join(", @") });
   if (fresh.length > 1) {
     await savePending(fresh, userToken);
     return NextResponse.redirect(`${app()}/connect/choose`, 303);
