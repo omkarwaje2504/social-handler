@@ -447,3 +447,17 @@ a.chip-link:hover { border-color: var(--border-strong); color: var(--text); }
   .sidebar, .topbar-mobile, .page-actions, .theme-toggle { display: none !important; }
   .content { padding: 0; }
 }
+
+/* Navigation feedback: top progress bar + page skeleton (src/components/NavProgress.tsx, app/loading.tsx). */
+.nav-progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 9999; opacity: 0; background: var(--accent); pointer-events: none; transition: opacity .2s; }
+.nav-progress.on { opacity: 1; animation: nav-grow 8s cubic-bezier(.1, .7, .2, 1) forwards; }
+@keyframes nav-grow { 0% { width: 0; } 10% { width: 35%; } 100% { width: 92%; } }
+.page-loading { display: flex; flex-direction: column; gap: 14px; animation: sh-fade .2s ease both; }
+.sk { background: var(--surface-3); border-radius: var(--radius-lg); animation: sk-pulse 1.2s ease-in-out infinite; }
+.sk-title { height: 28px; width: min(320px, 60%); }
+.sk-sub { height: 14px; width: min(480px, 80%); }
+.sk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+.sk-tile { height: 92px; }
+.sk-block { height: 320px; }
+@keyframes sk-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .sk, .nav-progress.on { animation: none; } .nav-progress.on { width: 60%; } }

@@ -2,11 +2,13 @@ import type { Metadata, Viewport } from "next";
 import { BRAND } from "@/lib/brand";
 import { connection } from "next/server";
 import Script from "next/script";
+import { Suspense } from "react";
 import { sql } from "@/lib/db";
 import type { AccountDoc } from "@/lib/models";
 import { getUser, projectIdsFor, scopeSql } from "@/lib/auth";
 import { Sidebar, type SidebarAccount, type SidebarProject } from "@/components/Sidebar";
 import { ThemeToggle, themeInitScript } from "@/components/ThemeToggle";
+import { NavProgress } from "@/components/NavProgress";
 import "./globals.css";
 import "./components.css";
 
@@ -59,13 +61,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (user) {
     const ids = await projectIdsFor(user);
     const scope = scopeSql(ids, "a.project_id");
-    projects = await sql<SidebarProject[]>`
+    // Both sidebar lists load at once rather than one after the other.
+    const [projectRows, rows] = await Promise.all([
+      sql<SidebarProject[]>`
       select p.hash as id, p.name, (select count(*)::int from accounts a where a.project_id = p.id) as accounts
-      from projects p where ${scopeSql(ids, "p.id")} and p.status = 'active' order by p.name`;
-    const rows = await sql<(Pick<AccountDoc, "username" | "name" | "profilePictureUrl"> & { id: string; projectId: string | null; projectName: string | null })[]>`
+      from projects p where ${scopeSql(ids, "p.id")} and p.status = 'active' order by p.name`,
+      sql<(Pick<AccountDoc, "username" | "name" | "profilePictureUrl"> & { id: string; projectId: string | null; projectName: string | null })[]>`
       select a.hash as id, a.username, a.name, a.profile_picture_url, p.hash as project_id, p.name as project_name
       from accounts a left join projects p on p.id = a.project_id
-      where ${scope} order by a.created_at desc`;
+      where ${scope} order by a.created_at desc`,
+    ]);
+    projects = projectRows;
     accounts = rows.map((a) => ({
       id: a.id, username: a.username, name: a.name ?? undefined, pic: a.profilePictureUrl ?? undefined,
       projectId: a.projectId ?? undefined, projectName: a.projectName ?? undefined,
@@ -80,6 +86,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Applies the saved light/dark choice before first paint. next/script injects it outside React,
             so it runs without the "script tag inside a React component" hydration error. */}
         <Script id="theme-init" strategy="beforeInteractive">{themeInitScript}</Script>
+        <Suspense><NavProgress /></Suspense>
         {user ? (
           <div className="app">
             <Sidebar
