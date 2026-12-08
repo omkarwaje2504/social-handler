@@ -8,6 +8,7 @@ import { PostEditor } from "@/components/PostEditor";
 import { CommentsPanel } from "@/components/CommentsPanel";
 import { decodeHash, encodeHash } from "@/lib/hash";
 import { Icon } from "@/components/Icon";
+import { can, getUser } from "@/lib/auth";
 
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   await connection();
@@ -18,6 +19,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   if (!post) notFound();
 
   const [account] = await sql<AccountDoc[]>`select * from accounts where id = ${post.accountId}`;
+  const me = await getUser();
   // Refresh analytics from Instagram when the page loads (falls back to the stored values).
   let metrics = post.metrics ?? {};
   if (account) {
@@ -50,7 +52,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         ) : null}
         <div style={{ flex: 1, minWidth: 260 }}>
           <h3>Caption</h3>
-          <PostEditor postId={id} initialCaption={post.caption ?? ""} />
+          <PostEditor postId={id} initialCaption={post.caption ?? ""} canEdit={can(me, "publish")} />
         </div>
       </div>
 
@@ -66,7 +68,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
 
       <div className="card">
         <h3>Comments</h3>
-        <CommentsPanel postId={id} />
+        <CommentsPanel postId={id} canAct={can(me, "engage")} />
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
-import { getUser } from "@/lib/auth";
+import { denyWithout, getUser } from "@/lib/auth";
 import { r2Key, r2Put } from "@/lib/r2";
 
 // Instagram's publishing API takes JPEG photos and MP4/MOV videos only (no PNG).
@@ -18,6 +18,8 @@ const TYPES = {
 export async function POST(req: Request) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "Sign in again" }, { status: 401 });
+  const no = denyWithout(user, "publish");
+  if (no) return no;
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");

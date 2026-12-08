@@ -24,7 +24,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   const [rows, projects] = await Promise.all([
     sql<(Omit<PersonRow, "id" | "canEdit" | "lastLoginAt"> & { id: number; hash: string; createdBy: number | null; lastLoginAt: Date | null })[]>`
-      select u.id, u.hash, u.email, u.name, u.designation, u.role, u.active, u.last_login_at, u.created_by,
+      select u.id, u.hash, u.email, u.name, u.designation, u.role, u.permissions, u.active, u.last_login_at, u.created_by,
         c.name as created_by_name,
         coalesce(case when u.role = 'admin' then
           (select json_agg(json_build_object('id', p.hash, 'name', p.name, 'role', 'owner') order by p.name)
@@ -41,7 +41,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   ]);
 
   const people: PersonRow[] = rows.map((r) => ({
-    id: r.hash, email: r.email, name: r.name, designation: r.designation, role: r.role, active: r.active,
+    id: r.hash, email: r.email, name: r.name, designation: r.designation, role: r.role, permissions: r.permissions, active: r.active,
     lastLoginAt: r.lastLoginAt ? r.lastLoginAt.toISOString() : null, createdByName: r.createdByName,
     projects: r.projects,
     canEdit: isSuper || r.id === me.id || (r.createdBy === me.id && r.role === "user"),

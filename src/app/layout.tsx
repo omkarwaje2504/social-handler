@@ -92,7 +92,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Sidebar
               accounts={accounts}
               projects={projects}
-              user={{ name: user.name, email: user.email, role: user.role, designation: user.designation }}
+              user={{ name: user.name, email: user.email, role: user.role, designation: user.designation, permissions: user.permissions }}
             />
             <main className="content">{children}</main>
           </div>

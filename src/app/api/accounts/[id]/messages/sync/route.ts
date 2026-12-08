@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // Imports the latest Instagram DM conversations (and their recent messages) into the database.
 export async function POST(_req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("account", (await params).id);
+  const { deny, id: id } = await guard("account", (await params).id, { perm: "messages" });
   if (deny) return deny;
   const [account] = await sql<AccountDoc[]>`select * from accounts where id = ${id}`;
   if (!account) return NextResponse.json({ error: "Not found" }, { status: 404 });

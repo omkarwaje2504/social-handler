@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { can, requireUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
@@ -50,6 +51,7 @@ export default async function UserDashboard({
 }) {
   await connection();
   const { id } = await params;
+  const me = await requireUser();
   const sp = await searchParams;
   const sort: SortKey = sp.sort && sp.sort in SORTS ? (sp.sort as SortKey) : "views";
   const type = sp.type === "reels" || sp.type === "posts" ? sp.type : "all";
@@ -136,9 +138,9 @@ export default async function UserDashboard({
           <div className="muted">{account.name} · synced {account.lastSyncedAt ? account.lastSyncedAt.toLocaleString() : "never"}</div>
         </div>
         <div className="spacer" />
-        <SyncButton accountId={id} />
+        {can(me, "manage") && <SyncButton accountId={id} />}
         <Link className="btn secondary" href={`/accounts/${id}/profile`}>Open profile</Link>
-        <AccountActions accountId={id} username={account.username} />
+        <AccountActions accountId={id} username={account.username} canReconnect={can(me, "connect")} />
       </div>
 
       {!account.lastSyncedAt && <SyncingNotice />}

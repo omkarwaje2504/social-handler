@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   if (!b.accountId || !b.keyword || !b.followerMessage || !b.nonFollowerMessage) {
     return NextResponse.json({ error: "accountId, keyword, followerMessage, nonFollowerMessage are required" }, { status: 400 });
   }
-  const { deny, id: accountId } = await guard("account", b.accountId);
+  const { deny, id: accountId } = await guard("account", b.accountId, { perm: "engage" });
   if (deny) return deny;
   const doc = {
     accountId,

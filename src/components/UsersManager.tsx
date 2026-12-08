@@ -3,11 +3,12 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { checkDesignation, checkPersonName } from "@/lib/names";
+import { PERMISSIONS, PERMISSION_LABEL, type Permission } from "@/lib/permissions";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
 
 export type PersonRow = {
-  id: string; email: string; name: string; designation: string; role: "super_admin" | "admin" | "user";
+  id: string; email: string; name: string; designation: string; role: "super_admin" | "admin" | "user"; permissions: string[];
   active: boolean; lastLoginAt: string | null; createdByName: string | null;
   projects: { id: string; name: string; role: string }[];
   canEdit: boolean;
@@ -73,7 +74,7 @@ export function UsersManager({
         <div className="table-scroll">
         <table className="perf-table accounts-table sticky-first">
           <thead>
-            <tr><th>Person</th><th>Role</th><th>Designation</th><th>Projects</th><th>Last login</th><th>Added by</th><th>Status</th><th></th></tr>
+            <tr><th>Person</th><th>Role</th><th>Designation</th><th>Can do</th><th>Projects</th><th>Last login</th><th>Added by</th><th>Status</th><th></th></tr>
           </thead>
           <tbody>
             {shown.map((p) => (
@@ -86,6 +87,12 @@ export function UsersManager({
                 </td>
                 <td><span className={`badge ${p.role === "user" ? "" : "pending"}`}>{ROLE[p.role]}</span></td>
                 <td>{p.designation || "–"}</td>
+                <td style={{ maxWidth: 260 }}>
+                  {p.role !== "user" ? <span className="muted">Everything</span>
+                    : p.permissions.length === PERMISSIONS.length ? <span className="muted">All activities</span>
+                    : p.permissions.length ? PERMISSIONS.filter((x) => p.permissions.includes(x)).map((x) => <span key={x} className="chip-link">{PERMISSION_LABEL[x].label}</span>)
+                    : <span className="muted">View only</span>}
+                </td>
                 <td style={{ maxWidth: 320 }}>
                   {p.role === "super_admin" ? <span className="muted">All projects</span>
                     : p.projects.length ? p.projects.map((x) => (
@@ -100,7 +107,7 @@ export function UsersManager({
               </tr>
             ))}
             {shown.length === 0 && (
-              <tr><td colSpan={8}>
+              <tr><td colSpan={9}>
                 <div className="empty">
                   <span className="empty-ico"><Icon name="users" size={24} /></span>
                   <b>{people.length <= 1 ? "No team members yet" : "Nobody matches"}</b>
@@ -131,9 +138,14 @@ function PersonForm({ person, projects, isSuper, meId, onClose }: { person: Pers
   const [projectIds, setProjectIds] = useState<string[]>(
     () => (person?.projects ?? []).map((x) => x.id).filter((id) => projects.some((p) => p.id === id)),
   );
+  // Activities a "user" may do; new people start with everything ticked.
+  const [perms, setPerms] = useState<Permission[]>(
+    () => person ? PERMISSIONS.filter((x) => person.permissions.includes(x)) : [...PERMISSIONS],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const self = person?.id === meId;
+  const showPerms = v.role === "user" && !self;
   // Project access is for users; admins own projects (set when a project is created or in its settings).
   const showProjects = projects.length > 0 && v.role === "user" && !self;
   const nameCheck = checkPersonName(v.name);
@@ -150,8 +162,8 @@ function PersonForm({ person, projects, isSuper, meId, onClose }: { person: Pers
       method: person ? "PATCH" : "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(person
-        ? { name: v.name, designation: v.designation, role: v.role, active: v.active, password: v.password || undefined, ...(showProjects ? { projectIds } : {}) }
-        : { ...v, projectIds }),
+        ? { name: v.name, designation: v.designation, role: v.role, active: v.active, password: v.password || undefined, ...(showProjects ? { projectIds } : {}), ...(showPerms ? { permissions: perms } : {}) }
+        : { ...v, projectIds, permissions: perms }),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -204,6 +216,20 @@ function PersonForm({ person, projects, isSuper, meId, onClose }: { person: Pers
           <label className="check" style={{ marginTop: 12 }}>
             <input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} /> Active (can sign in)
           </label>
+        )}
+        {showPerms && (
+          <>
+            <label style={{ marginTop: 12 }}>What they can do <span className="muted">(viewing analytics and posts is always allowed)</span></label>
+            <div className="people-pick">
+              {PERMISSIONS.map((x) => (
+                <label key={x} className="check people-opt">
+                  <input type="checkbox" checked={perms.includes(x)}
+                    onChange={(e) => setPerms(e.target.checked ? PERMISSIONS.filter((y) => y === x || perms.includes(y)) : perms.filter((y) => y !== x))} />
+                  <span><b>{PERMISSION_LABEL[x].label}</b><span className="muted">{PERMISSION_LABEL[x].hint}</span></span>
+                </label>
+              ))}
+            </div>
+          </>
         )}
         {showProjects && (
           <>

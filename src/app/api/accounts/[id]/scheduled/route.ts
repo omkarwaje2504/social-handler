@@ -16,7 +16,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 
 // Schedule a post: { mediaUrl, mediaType, caption, publishAt (ISO) }
 export async function POST(req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("account", (await params).id);
+  const { deny, id: id } = await guard("account", (await params).id, { perm: "publish" });
   if (deny) return deny;
   const b = (await req.json()) as { mediaUrl?: string; mediaType?: string; caption?: string; publishAt?: string };
   const publishAt = b.publishAt ? new Date(b.publishAt) : null;

@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { checkDesignation, checkPersonName } from "@/lib/names";
 import { MIN_PASSWORD, hashPassword } from "@/lib/password";
 import { decodeHashes, setHash } from "@/lib/hash";
+import { PERMISSIONS, cleanPermissions } from "@/lib/permissions";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -26,9 +27,11 @@ export async function POST(req: Request) {
   const [exists] = await sql`select 1 from users where email = ${email}`;
   if (exists) return NextResponse.json({ error: "A user with this email already exists" }, { status: 409 });
 
+  // What the person may do (users only; others can do everything). Omitted = everything.
+  const permissions = b.permissions === undefined ? [...PERMISSIONS] : cleanPermissions(b.permissions);
   const [u] = await sql<{ id: number }[]>`
-    insert into users (email, name, designation, role, password_hash, created_by)
-    values (${email}, ${name.value}, ${designation.value}, ${role}, ${await hashPassword(password)}, ${me.id})
+    insert into users (email, name, designation, role, password_hash, created_by, permissions)
+    values (${email}, ${name.value}, ${designation.value}, ${role}, ${await hashPassword(password)}, ${me.id}, ${permissions})
     returning id`;
   const code = await setHash("users", u.id);
 

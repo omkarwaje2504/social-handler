@@ -327,3 +327,9 @@ delete from project_members m using users u where u.id = m.user_id and u.role <>
 update project_members set role = 'user' where role <> 'user';
 create index if not exists projects_owner_idx on projects (owner_id);
 create index if not exists orgs_owner_idx on orgs (owner_id);
+
+-- ============================================================================
+-- What each "user" may do (src/lib/permissions.ts). Admins and super admins can always do everything.
+-- Existing users keep full rights; admins untick what a person shouldn't do.
+-- ============================================================================
+alter table users add column if not exists permissions text[] not null default '{connect,publish,messages,engage,manage}';

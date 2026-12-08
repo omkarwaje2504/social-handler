@@ -1,7 +1,7 @@
 import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { canOpenProject, getUser } from "@/lib/auth";
+import { can, canOpenProject, getUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { PROJECT_COOKIE } from "@/lib/connect";
 import { decodeHash, encodeHash } from "@/lib/hash";
@@ -17,9 +17,14 @@ export async function GET(req: Request) {
   let projectCode: string | null = null;
   const pid = decodeHash("projects", q.get("project"));
   const token = q.get("p");
+  // Signed-in people need the "Add new accounts" permission (connect or reconnect from inside the app).
+  // The public link (?p=) is for account owners and is only handed out by project admins.
+  const me = await getUser();
+  if (me && !token && !can(me, "connect")) {
+    return new NextResponse("You don't have permission to add Instagram accounts. Ask your admin.", { status: 403 });
+  }
   if (pid) {
-    const u = await getUser();
-    if (u && (await canOpenProject(u, pid))) projectCode = encodeHash("projects", pid);
+    if (me && (await canOpenProject(me, pid))) projectCode = encodeHash("projects", pid);
   } else if (token && /^[0-9a-f]{20,64}$/.test(token)) {
     const [p] = await sql<{ hash: string }[]>`select hash from projects where connect_token = ${token} and status = 'active'`;
     projectCode = p?.hash ?? null;

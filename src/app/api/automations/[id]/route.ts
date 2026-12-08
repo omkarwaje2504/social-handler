@@ -52,7 +52,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 
 // Toggle enabled / edit messages.
 export async function PATCH(req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("automation", (await params).id);
+  const { deny, id: id } = await guard("automation", (await params).id, { perm: "engage" });
   if (deny) return deny;
   const b = await req.json();
   const allowed = ["enabled", "keyword", "name", "followerMessage", "nonFollowerMessage", "publicReply"];
@@ -68,7 +68,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("automation", (await params).id);
+  const { deny, id: id } = await guard("automation", (await params).id, { perm: "engage" });
   if (deny) return deny;
   await sql`delete from automations where id = ${id}`;
   return NextResponse.json({ ok: true });

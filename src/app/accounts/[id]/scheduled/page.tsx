@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requirePermission, requireUser } from "@/lib/auth";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
 import type { ScheduledPostDoc } from "@/lib/models";
@@ -8,6 +9,7 @@ import { decodeHash } from "@/lib/hash";
 export default async function ScheduledPage({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
+  requirePermission(await requireUser(), "publish");
   const aid = decodeHash("accounts", id); // id in the URL is the account's code
   const rows = aid
     ? await sql<ScheduledPostDoc[]>`

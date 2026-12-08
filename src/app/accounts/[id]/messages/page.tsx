@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requirePermission, requireUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
@@ -16,6 +17,7 @@ export default async function MessagesPage({
 }) {
   await connection();
   const { id } = await params;
+  requirePermission(await requireUser(), "messages");
   const { user } = await searchParams;
   const aid = decodeHash("accounts", id); // id in the URL is the account's code
   if (!aid) notFound();

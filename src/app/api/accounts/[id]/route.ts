@@ -20,7 +20,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 // Update profile details. Instagram's API cannot edit bio/name/picture, so changes are
 // saved in the app and returned with a flag telling the UI they must be applied on Instagram.
 export async function PATCH(req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("account", (await params).id);
+  const { deny, id: id } = await guard("account", (await params).id, { perm: "manage" });
   if (deny) return deny;
   const body = await req.json();
   try {

@@ -4,6 +4,7 @@ import { sql } from "@/lib/db";
 import { checkDesignation, checkPersonName } from "@/lib/names";
 import { MIN_PASSWORD, hashPassword } from "@/lib/password";
 import { decodeHash, decodeHashes } from "@/lib/hash";
+import { cleanPermissions } from "@/lib/permissions";
 
 type Ctx = { params: Promise<{ uid: string }> };
 
@@ -49,6 +50,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     set.password_hash = await hashPassword(b.password);
   }
   if (uid !== me.id && typeof b.active === "boolean") set.active = b.active;
+  // Activity permissions: set by whoever manages the person (super admin, or the admin who created
+  // them), never on yourself.
+  if (uid !== me.id && Array.isArray(b.permissions)) set.permissions = cleanPermissions(b.permissions);
   const [before] = await sql<{ role: string }[]>`select role from users where id = ${uid}`;
   if (full && uid !== me.id && ["super_admin", "admin", "user"].includes(b.role) && b.role !== before.role) {
     // An admin who still owns projects keeps the role until those projects are handed to someone else.

@@ -51,7 +51,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 // { commentId, action: "reply" | "hide" | "unhide" | "delete", message? }
 // "delete" removes the comment on Instagram but keeps the row (deleted_at); /api/comments/[cid] purges it.
 export async function POST(req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("post", (await params).id);
+  const { deny, id: id } = await guard("post", (await params).id, { perm: "engage" });
   if (deny) return deny;
   const ctx = await loadPostAndAccount(id);
   if (!ctx) return NextResponse.json({ error: "Not found" }, { status: 404 });

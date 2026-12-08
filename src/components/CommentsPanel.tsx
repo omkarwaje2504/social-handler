@@ -15,7 +15,7 @@ type Comment = {
   deletedAt: string | null;
 };
 
-export function CommentsPanel({ postId }: { postId: string }) {
+export function CommentsPanel({ postId, canAct = true }: { postId: string; canAct?: boolean }) {
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export function CommentsPanel({ postId }: { postId: string }) {
             {c.deletedAt && <span className="pill" style={{ marginLeft: 6 }}>deleted {new Date(c.deletedAt).toLocaleDateString()}</span>}
           </div>
           <div style={{ margin: "4px 0 6px" }}>{c.text}</div>
-          {c.deletedAt ? (
+          {!canAct ? null : c.deletedAt ? (
             <button className="danger" onClick={() => purge(c)}>Delete permanently</button>
           ) : (
             <div className="row">

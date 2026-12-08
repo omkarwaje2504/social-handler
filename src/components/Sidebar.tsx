@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 import { ThemeToggle } from "./ThemeToggle";
+import { type Permission, hasPermission } from "@/lib/permissions";
 
 export type SidebarAccount = { id: string; username: string; name?: string; pic?: string; projectId?: string; projectName?: string };
 export type SidebarProject = { id: string; name: string; accounts: number };
-export type SidebarUser = { name: string; email: string; role: "super_admin" | "admin" | "user"; designation: string };
+export type SidebarUser = { name: string; email: string; role: "super_admin" | "admin" | "user"; designation: string; permissions: string[] };
 
 const ROLE: Record<SidebarUser["role"], string> = { super_admin: "Super admin", admin: "Admin", user: "User" };
 const MAX_PROJECTS = 6;
@@ -55,6 +56,7 @@ export function Sidebar({ accounts, projects, user }: { accounts: SidebarAccount
   const isAccountArea = !!match || path.startsWith("/posts/");
   if (!isAccountArea && !WORKSPACE.test(path)) return null;
   const canManagePeople = user.role !== "user";
+  const may = (p: Permission) => hasPermission(user.role, user.permissions, p);
   const currentProject = path.match(/^\/projects\/([a-z0-9]{7,32})/)?.[1];
   const title = current ? `@${current.username}` : path === "/" ? "Dashboard" : path.startsWith("/projects") ? "Projects"
     : path.startsWith("/users") ? "Users" : path.startsWith("/directory") ? "Directory" : path.startsWith("/accounts") ? "Accounts" : "";
@@ -98,12 +100,12 @@ export function Sidebar({ accounts, projects, user }: { accounts: SidebarAccount
                   </Link>
                   <div className="side-sub-heading">Overview</div>
                   <NavLink href={base} icon="chart" label="Analytics" active={sub === "" || sub === "/analytics"} />
-                  <div className="side-sub-heading">Content</div>
-                  <NavLink href={`${base}/create`} icon="plus" label="Create post" active={sub === "/create"} />
-                  <NavLink href={`${base}/scheduled`} icon="calendar" label="Scheduled" active={sub === "/scheduled"} />
-                  <div className="side-sub-heading">Engage</div>
-                  <NavLink href={`${base}/messages`} icon="message" label="Messages" active={sub.startsWith("/messages")} />
-                  <NavLink href={`${base}/automations`} icon="zap" label="Auto-DM automations" active={sub === "/automations"} />
+                  {may("publish") && <div className="side-sub-heading">Content</div>}
+                  {may("publish") && <NavLink href={`${base}/create`} icon="plus" label="Create post" active={sub === "/create"} />}
+                  {may("publish") && <NavLink href={`${base}/scheduled`} icon="calendar" label="Scheduled" active={sub === "/scheduled"} />}
+                  {(may("messages") || may("engage")) && <div className="side-sub-heading">Engage</div>}
+                  {may("messages") && <NavLink href={`${base}/messages`} icon="message" label="Messages" active={sub.startsWith("/messages")} />}
+                  {may("engage") && <NavLink href={`${base}/automations`} icon="zap" label="Auto-DM automations" active={sub === "/automations"} />}
                 </>
               )}
             </>

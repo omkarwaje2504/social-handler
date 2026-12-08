@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { can, requireUser } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { sql } from "@/lib/db";
@@ -24,6 +25,7 @@ export default async function ProfilePage({
 }) {
   await connection();
   const { id } = await params;
+  const me = await requireUser();
   const { tab = "posts" } = await searchParams;
   const aid = decodeHash("accounts", id); // id in the URL is the account's code
   if (!aid) notFound();
@@ -45,12 +47,14 @@ export default async function ProfilePage({
           <div className="ig-top">
             <h1 className="ig-username">{account.username}</h1>
             <div className="ig-actions">
-              <EditProfileButton
-                accountId={id}
-                username={account.username}
-                pic={account.profilePictureUrl ?? null}
-                initial={{ name: account.name ?? "", biography: account.biography ?? "", website: account.website ?? "" }}
-              />
+              {can(me, "manage") && (
+                <EditProfileButton
+                  accountId={id}
+                  username={account.username}
+                  pic={account.profilePictureUrl ?? null}
+                  initial={{ name: account.name ?? "", biography: account.biography ?? "", website: account.website ?? "" }}
+                />
+              )}
               <Link className="btn" href={`/accounts/${id}`}>View analytics</Link>
               <a className="btn secondary" href={`https://instagram.com/${account.username}`} target="_blank" rel="noreferrer" title="Open on Instagram" aria-label="Open on Instagram"><Icon name="external" size={16} /></a>
             </div>

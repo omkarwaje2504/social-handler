@@ -36,7 +36,7 @@ function parse(b: Record<string, unknown>): ExportRequest | null {
 //   preview → first 100 rows of the table, nothing stored
 //   else    → CSV uploaded to Cloudflare R2 and recorded; returns the export id
 export async function POST(req: Request, { params }: Ctx) {
-  const { deny, id: pid } = await guard("project", (await params).pid);
+  const { deny, id: pid } = await guard("project", (await params).pid, { perm: "manage" });
   if (deny) return deny;
   const b = await req.json().catch(() => ({}));
   const r = parse(b);

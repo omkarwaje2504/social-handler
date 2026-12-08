@@ -5,6 +5,7 @@ import { cache } from "react";
 import { sql } from "@/lib/db";
 import { type HashTable, decodeHash } from "@/lib/hash";
 import { SESSION_COOKIE, readSession } from "@/lib/session";
+import { PERMISSION_LABEL, type Permission, hasPermission } from "@/lib/permissions";
 
 // Who is signed in, and what they may open. Each admin is a separate workspace.
 //   super_admin: every project, user and directory entry; creates projects for admins (owner) or
@@ -27,6 +28,8 @@ export interface UserDoc {
   name: string;
   designation: string;
   role: Role;
+  /** What a "user" may do (src/lib/permissions.ts); admins and super admins may do everything. */
+  permissions: string[];
   active: boolean;
   createdBy?: number | null;
   lastLoginAt?: Date | null;
@@ -39,7 +42,7 @@ export const getUser = cache(async (): Promise<UserDoc | null> => {
   const uid = decodeHash("users", code);
   if (!uid) return null;
   const [u] = await sql<UserDoc[]>`
-    select id, hash, email, name, designation, role, active, created_by, last_login_at, created_at
+    select id, hash, email, name, designation, role, permissions, active, created_by, last_login_at, created_at
     from users where id = ${uid} and active`;
   return u ?? null;
 });
@@ -49,6 +52,20 @@ export async function requireUser() {
   const u = await getUser();
   if (!u) redirect("/login");
   return u;
+}
+
+/** May this person do the activity? */
+export const can = (u: UserDoc | null, p: Permission) => !!u && hasPermission(u.role, u.permissions, p);
+
+/** For pages: stop with "Not found" unless the person may do the activity. */
+export function requirePermission(u: UserDoc, p: Permission) {
+  if (!can(u, p)) notFound();
+}
+
+/** For API routes: a 403 answer unless the person may do the activity, else null. */
+export function denyWithout(u: UserDoc | null, p: Permission) {
+  if (can(u, p)) return null;
+  return NextResponse.json({ error: `You don't have permission for: ${PERMISSION_LABEL[p].label}. Ask your admin.` }, { status: 403 });
 }
 
 export const isSuper = (u: UserDoc | null) => u?.role === "super_admin";
@@ -156,13 +173,18 @@ type Guarded = { deny: NextResponse; id: null; user: null } | { deny: null; id: 
  * API guard for a row addressed by its code (from the URL or body).
  *   const { deny, id } = await guard("account", code); if (deny) return deny;
  * id is the integer row id to use in queries. A code of the wrong table, an edited code or a row
- * the user can't open all answer 404. manage: also require project-admin rights.
+ * the user can't open all answer 404. manage: also require project-admin rights. perm: also require
+ * that activity permission (403).
  */
-export async function guard(kind: Kind, code: unknown, opts: { manage?: boolean } = {}): Promise<Guarded> {
+export async function guard(kind: Kind, code: unknown, opts: { manage?: boolean; perm?: Permission } = {}): Promise<Guarded> {
   const u = await getUser();
   if (!u) return { deny: NextResponse.json({ error: "Not signed in" }, { status: 401 }), id: null, user: null };
   const id = decodeHash(TABLE[kind], code);
   if (!id || !(await canAccess(u, kind, id))) return { deny: NextResponse.json({ error: "Not found" }, { status: 404 }), id: null, user: null };
+  if (opts.perm) {
+    const no = denyWithout(u, opts.perm);
+    if (no) return { deny: no, id: null, user: null };
+  }
   if (opts.manage) {
     const pid = await projectOf(kind, id);
     const ok = pid ? await canManageProject(u, pid) : u.role === "super_admin";

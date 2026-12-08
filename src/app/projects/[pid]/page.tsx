@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { canManageProject, isSuper, requireAccess, requireUser } from "@/lib/auth";
+import { can, canManageProject, isSuper, requireAccess, requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { encodeHash, toPublic } from "@/lib/hash";
 import type { AccountDoc, PostDoc, ScheduledPostDoc } from "@/lib/models";
@@ -142,7 +142,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
         </div>
         {!unassigned && (
           <div className="page-actions">
-            <Link className="btn secondary" href={`/projects/${code}/export`}><Icon name="download" size={16} />Export</Link>
+            {can(user, "manage") && <Link className="btn secondary" href={`/projects/${code}/export`}><Icon name="download" size={16} />Export</Link>}
             {canManage && (
               <>
                 <CopyLink url={shareUrl} />
@@ -150,7 +150,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ pid: s
                 <Link className="btn secondary icon-only" href={`/projects/${code}/settings`} title="Settings" aria-label="Settings"><Icon name="settings" size={17} /></Link>
               </>
             )}
-            <a className="btn" href={`/api/auth/instagram?project=${code}`}><Icon name="plus" size={16} />Connect Instagram</a>
+            {can(user, "connect") && <a className="btn" href={`/api/auth/instagram?project=${code}`}><Icon name="plus" size={16} />Connect Instagram</a>}
           </div>
         )}
       </div>

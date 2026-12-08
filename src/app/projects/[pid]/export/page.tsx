@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { canManageProject, requireAccess } from "@/lib/auth";
+import { canManageProject, requireAccess, requirePermission } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { datasetByKey } from "@/lib/export-datasets";
 import { DeleteExport, ExportBuilder } from "@/components/ExportBuilder";
@@ -19,6 +19,7 @@ export default async function ExportPage({ params }: { params: Promise<{ pid: st
   // code: the project's code from the URL (used in links); pid: its integer id (used in queries).
   const { pid: code } = await params;
   const { user, id: pid } = await requireAccess("project", code);
+  requirePermission(user, "manage");
   const [[project], accounts, history, canManage] = await Promise.all([
     sql<{ name: string }[]>`select name from projects where id = ${pid}`,
     sql<{ id: string; username: string }[]>`select hash as id, username from accounts where project_id = ${pid} order by username`,

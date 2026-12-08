@@ -20,7 +20,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 
 // Publish a new post. Instagram needs a public URL to the image/video.
 export async function POST(req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("account", (await params).id);
+  const { deny, id: id } = await guard("account", (await params).id, { perm: "publish" });
   if (deny) return deny;
   const { mediaUrl, mediaType, caption } = (await req.json()) as {
     mediaUrl: string;

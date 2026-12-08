@@ -32,7 +32,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 
 // Edit caption on Instagram and in the app.
 export async function PATCH(req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("post", (await params).id);
+  const { deny, id: id } = await guard("post", (await params).id, { perm: "publish" });
   if (deny) return deny;
   const ctx = await loadPost(id);
   if (!ctx) return notFound();
@@ -48,7 +48,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
 // Instagram's Graph API cannot delete media, so this removes the post from the app only.
 export async function DELETE(_req: Request, { params }: Ctx) {
-  const { deny, id: id } = await guard("post", (await params).id);
+  const { deny, id: id } = await guard("post", (await params).id, { perm: "publish" });
   if (deny) return deny;
   await sql`update posts set removed_from_app = true where id = ${id}`;
   return NextResponse.json({

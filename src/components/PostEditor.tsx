@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function PostEditor({ postId, initialCaption }: { postId: string; initialCaption: string }) {
+export function PostEditor({ postId, initialCaption, canEdit = true }: { postId: string; initialCaption: string; canEdit?: boolean }) {
   const [caption, setCaption] = useState(initialCaption);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,6 +29,8 @@ export function PostEditor({ postId, initialCaption }: { postId: string; initial
     const data = await res.json();
     setMsg({ ok: res.ok, text: data.note ?? data.error });
   }
+
+  if (!canEdit) return <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{initialCaption || <span className="muted">No caption</span>}</p>;
 
   return (
     <div className="form-row">
