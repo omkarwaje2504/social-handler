@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { ROLE_LABEL, type UserDoc, isAdminRole, projectIdsFor, requireUser, scopeSql } from "@/lib/auth";
+import { ROLE_LABEL, type UserDoc, can, isAdminRole, projectIdsFor, requireUser, scopeSql } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { type Attention, contentPerWeek, followerTrend, headline, needsAttention, projectSummaries, timeAgo, topContent } from "@/lib/dashboard";
 import { ColumnChart, Kpi, SegmentedBar, TrendChart } from "@/components/charts";
@@ -17,7 +17,7 @@ const greeting = () => {
 // Dashboard, by role. Everything is computed for the accounts of the projects the viewer can open:
 //   super admin → the whole platform (plus admins / users / projects health)
 //   admin       → their own workspace (or a "create your first project" start when they have none)
-//   user        → the projects they were given, with what needs a reply or a fix first
+//   user        → their accounts and what to do on them today (UserHome); projects live under My projects
 export default async function Dashboard() {
   await connection();
   const user = await requireUser();
@@ -30,6 +30,7 @@ export default async function Dashboard() {
   }
 
   const accIds = (await sql<{ id: number }[]>`select a.id from accounts a where ${scopeSql(ids, "a.project_id")}`).map((r) => r.id);
+  if (user.role === "user") return <UserHome user={user} accIds={accIds} projectCount={ids?.length ?? 0} />;
   const [h, trend, weekly, attention, top, projects, platform, admins] = await Promise.all([
     headline(accIds),
     followerTrend(accIds, 30),
@@ -73,8 +74,6 @@ export default async function Dashboard() {
           <Kpi label="Connected accounts" value={accIds.length} sub={platform.unassigned ? `${platform.unassigned} without a project` : "all assigned"} href="/accounts" />
         </div>
       )}
-
-      {user.role === "user" && <ProjectCards projects={projects} />}
 
       {accIds.length === 0 ? (
         <div className="dash-grid">
@@ -141,7 +140,7 @@ export default async function Dashboard() {
       <div className="dash-grid">
         <section className="panel span-7">
           <div className="panel-head">
-            <div><h3>{user.role === "user" ? "Your projects" : "Projects"}</h3><p>{isSuper ? "Largest audiences first" : "Where your accounts live"}</p></div>
+            <div><h3>Projects</h3><p>{isSuper ? "Largest audiences first" : "Where your accounts live"}</p></div>
             <Link className="link" href="/projects">View all</Link>
           </div>
           <div className="panel-body flush">
@@ -184,32 +183,6 @@ export default async function Dashboard() {
         </section>
       </div>
       </>)}
-    </div>
-  );
-}
-
-/** A user's projects as cards: open the project or export its data in one click. */
-function ProjectCards({ projects }: { projects: Awaited<ReturnType<typeof projectSummaries>> }) {
-  if (!projects.length) return null;
-  return (
-    <div className="project-cards">
-      {projects.map((p) => (
-        <div key={p.hash} className="project-card">
-          <div className="project-card-head">
-            <span className="proj-avatar" style={p.brandColor ? { background: p.brandColor } : undefined}>{(p.brand || p.name).slice(0, 1).toUpperCase()}</span>
-            <span style={{ minWidth: 0 }}><b>{p.name}</b><span>{p.brand || (p.ownerName ? `Managed by ${p.ownerName}` : "Your project")}</span></span>
-          </div>
-          <div className="project-card-stats">
-            <div><b>{p.accounts}</b><span>accounts</span></div>
-            <div><b>{fmtCompact(Number(p.followers))}</b><span>followers</span></div>
-            <div><b>{p.posts30}</b><span>posts 30d</span></div>
-          </div>
-          <div className="project-card-actions">
-            <Link className="btn sm" href={`/projects/${p.hash}`}>Open project</Link>
-            <Link className="btn secondary sm" href={`/projects/${p.hash}/export`}><Icon name="download" size={15} />Export</Link>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
@@ -302,3 +275,152 @@ function NoAccess({ user }: { user: UserDoc }) {
 }
 
 export const instant = false;
+
+type MyAccount = {
+  hash: string; username: string; name: string | null; profilePictureUrl: string | null; projectName: string | null;
+  followersCount: number | null; followersWeekAgo: number | null; unread: number; scheduled: number; posts30: number;
+  lastSyncedAt: Date | null;
+};
+
+/**
+ * A user's home: the work, not the org chart. What to do today, then each account they look after
+ * with one-click shortcuts to the things they're allowed to do, then how the accounts are doing.
+ * Projects are not repeated here; they're under "My projects".
+ */
+async function UserHome({ user, accIds, projectCount }: { user: UserDoc; accIds: number[]; projectCount: number }) {
+  const mayMessages = can(user, "messages"), mayPublish = can(user, "publish"), mayEngage = can(user, "engage"), mayManage = can(user, "manage");
+  const [accounts, h, trend, attention, top] = await Promise.all([
+    accIds.length ? sql<MyAccount[]>`
+      select a.hash, a.username, a.name, a.profile_picture_url, a.followers_count, a.last_synced_at, p.name as project_name,
+        (select s.followers from snapshots s where s.account_id = a.id and s.day <= to_char(now() - interval '7 days', 'YYYY-MM-DD')
+           order by s.day desc limit 1) as followers_week_ago,
+        (select count(distinct m.thread_user_id)::int from messages m where m.account_id = a.id and m.direction = 'in' and m.read_at is null) as unread,
+        (select count(*)::int from scheduled_posts x where x.account_id = a.id and x.status = 'pending') as scheduled,
+        (select count(*)::int from posts x where x.account_id = a.id and not x.removed_from_app and x.timestamp > now() - interval '30 days') as posts30
+      from accounts a left join projects p on p.id = a.project_id
+      where a.id = any(${accIds}::int[])
+      order by a.followers_count desc nulls last` : Promise.resolve([] as MyAccount[]),
+    headline(accIds),
+    followerTrend(accIds, 30),
+    needsAttention(accIds, { projectIds: null, isSuper: false, isAdmin: false }),
+    topContent(accIds, 5),
+  ]);
+  // Only the to-dos this person can act on; "Sync" needs the manage permission, else just open it.
+  const todo = attention
+    .filter((a) => (a.href.endsWith("/messages") ? mayMessages : a.href.endsWith("/scheduled") ? mayPublish : a.href.endsWith("/automations") ? mayEngage : true))
+    .map((a) => (a.action === "Sync" && !mayManage ? { ...a, detail: `${a.detail} Ask your admin if it stays like this.`, action: "Open" } : a));
+  const first = user.name ? `, ${user.name.split(" ")[0]}` : "";
+
+  return (
+    <div className="shell">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">Your work</div>
+          <h1>{greeting()}{first}</h1>
+          <p className="page-sub">
+            {[user.designation, `${accounts.length} account${accounts.length === 1 ? "" : "s"} in ${projectCount} project${projectCount === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      </div>
+
+      {accounts.length === 0 ? (
+        <section className="panel">
+          <div className="empty">
+            <span className="empty-ico"><Icon name="instagram" size={24} /></span>
+            <b>No Instagram accounts in your projects yet</b>
+            <span className="muted">
+              {can(user, "connect")
+                ? "Open one of your projects and use “Connect Instagram”. Analytics, messages and posts appear here after the first sync."
+                : "Your admin connects the Instagram accounts. Analytics, messages and posts appear here after the first sync."}
+            </span>
+            <div className="row"><Link className="btn" href="/projects"><Icon name="folder" size={16} />My projects</Link></div>
+          </div>
+        </section>
+      ) : (<>
+        <div className="kpis k4">
+          {mayMessages
+            ? <Kpi label="Unanswered chats" value={h.unread} sub={h.unread ? "waiting for a reply" : "inbox is clear"} hint="Conversations with unread messages" />
+            : <Kpi label="Engagement rate" value={h.engagementRate == null ? null : `${h.engagementRate.toFixed(2)}%`} sub="likes + comments per post ÷ followers" />}
+          {mayPublish
+            ? <Kpi label="Scheduled posts" value={h.scheduled} sub={h.scheduled ? "waiting to publish" : "nothing queued"} />
+            : <Kpi label="Posts & reels published" value={h.posts30} delta={pct(h.posts30, h.postsPrev)} deltaSuffix="%" sub="last 30 days" />}
+          <Kpi label="Followers" value={h.followers} delta={trend.delta7} sub={trend.delta7 == null ? "change shows after a week" : "in 7 days"} spark={trend.values.slice(-14)} />
+          <Kpi label="Views on new content" value={fmtCompact(h.views30)} delta={pct(h.views30, h.viewsPrev)} deltaSuffix="%" sub="last 30 days" />
+        </div>
+
+        <div className="dash-grid">
+          <section className="panel span-8">
+            <div className="panel-head">
+              <div><h3>Your accounts</h3><p>Jump straight into the work on each one</p></div>
+              <Link className="link" href="/accounts">Compare all</Link>
+            </div>
+            <div className="panel-body">
+              <div className="account-cards">
+                {accounts.map((a) => {
+                  const base = `/accounts/${a.hash}`;
+                  const delta = a.followersCount != null && a.followersWeekAgo != null ? a.followersCount - a.followersWeekAgo : null;
+                  return (
+                    <div key={a.hash} className="project-card">
+                      <Link href={base} className="project-card-head">
+                        {a.profilePictureUrl ? <img className="proj-avatar" src={a.profilePictureUrl} alt="" /> : <span className="proj-avatar">{a.username.slice(0, 1).toUpperCase()}</span>}
+                        <span style={{ minWidth: 0 }}><b>@{a.username}</b><span>{[a.name, a.projectName].filter(Boolean).join(" · ")}</span></span>
+                      </Link>
+                      <div className="project-card-stats">
+                        <div><b>{fmtCompact(a.followersCount ?? 0)}</b><span>{delta == null ? "followers" : `${delta >= 0 ? "+" : ""}${fmtCompact(delta)} this week`}</span></div>
+                        <div><b>{a.posts30}</b><span>posts 30d</span></div>
+                        {mayMessages ? <div><b>{a.unread}</b><span>unread chats</span></div>
+                          : <div><b>{a.lastSyncedAt ? timeAgo(a.lastSyncedAt) : "never"}</b><span>synced</span></div>}
+                      </div>
+                      <div className="project-card-actions">
+                        <Link className="btn secondary sm" href={base}><Icon name="chart" size={15} />Analytics</Link>
+                        {mayMessages && <Link className={`btn sm${a.unread ? "" : " secondary"}`} href={`${base}/messages`}><Icon name="message" size={15} />{a.unread ? `Reply (${a.unread})` : "Messages"}</Link>}
+                        {mayPublish && <Link className="btn secondary sm" href={`${base}/create`}><Icon name="plus" size={15} />Post</Link>}
+                        {mayEngage && <Link className="btn secondary sm" href={`${base}/automations`}><Icon name="zap" size={15} />Auto-DMs</Link>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+          <AttentionPanel items={todo} />
+        </div>
+
+        <div className="dash-grid">
+          <section className="panel span-7">
+            <div className="panel-body">
+              <TrendChart
+                title="Follower growth"
+                subtitle="Your accounts together, last 30 days"
+                labels={trend.labels}
+                series={[{ name: "Followers", values: trend.values }]}
+                hero={fmtCompact(h.followers)}
+                empty="Follower history builds up from the daily sync. Check back tomorrow."
+              />
+            </div>
+          </section>
+          <section className="panel span-5">
+            <div className="panel-head"><div><h3>Top content</h3><p>Most viewed in the last 30 days</p></div></div>
+            <div className="panel-body flush">
+              {top.length ? (
+                <div className="mini-list">
+                  {top.map((p, i) => (
+                    <Link key={p.hash} href={`/posts/${p.hash}`} className="mini-row">
+                      <span className="muted num" style={{ width: 16 }}>{i + 1}</span>
+                      {p.thumbnailUrl || p.mediaUrl ? <img className="mini-thumb" src={p.thumbnailUrl || p.mediaUrl || undefined} alt="" /> : <span className="mini-thumb" />}
+                      <span className="grow">
+                        <b>{p.caption?.trim() ? p.caption.trim().slice(0, 80) : p.mediaType === "REELS" ? "Reel" : "Post"}</b>
+                        <span>@{p.username}{p.timestamp ? ` · ${timeAgo(p.timestamp)}` : ""}</span>
+                      </span>
+                      <span className="val">{fmtCompact(Number(p.views))}<small>views</small></span>
+                    </Link>
+                  ))}
+                </div>
+              ) : <div className="chart-empty">Nothing published in the last 30 days.</div>}
+            </div>
+          </section>
+        </div>
+      </>)}
+    </div>
+  );
+}

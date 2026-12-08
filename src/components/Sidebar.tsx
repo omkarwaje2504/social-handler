@@ -111,15 +111,29 @@ export function Sidebar({ accounts, projects, user }: { accounts: SidebarAccount
             </>
           ) : (
             <>
-              <NavLink href="/" icon="dashboard" label="Dashboard" active={path === "/"} />
+              <NavLink href="/" icon="dashboard" label={user.role === "user" ? "Home" : "Dashboard"} active={path === "/"} />
               <NavLink href="/projects" icon="folder" label={user.role === "user" ? "My projects" : "Projects"} active={path === "/projects" || (path.startsWith("/projects") && !currentProject)} badge={projects.length} />
               <NavLink href="/accounts" icon="instagram" label="Accounts" active={path === "/accounts"} />
               {canManagePeople && <NavLink href="/users" icon="users" label={user.role === "admin" ? "My team" : "Users"} active={path.startsWith("/users")} />}
               {canManagePeople && <NavLink href="/directory" icon="building" label="Directory" active={path.startsWith("/directory")} />}
 
-              {projects.length > 0 && (
+              {/* A user works on accounts, so their shortcut list is accounts (projects are one click away
+                  under My projects); admins get their recent projects. */}
+              {user.role === "user" && accounts.length > 0 && (
                 <div className="side-projects">
-                  <div className="side-sub-heading">{user.role === "user" ? "Your projects" : "Recent projects"}</div>
+                  <div className="side-sub-heading">Your accounts</div>
+                  {accounts.slice(0, MAX_PROJECTS).map((a) => (
+                    <Link key={a.id} href={`/accounts/${a.id}`} title={[a.name, a.projectName].filter(Boolean).join(" · ") || `@${a.username}`}>
+                      <Avatar pic={a.pic} size={22} />
+                      <span className="side-proj-name">@{a.username}</span>
+                    </Link>
+                  ))}
+                  {accounts.length > MAX_PROJECTS && <Link href="/accounts" className="side-more">View all {accounts.length} accounts</Link>}
+                </div>
+              )}
+              {user.role !== "user" && projects.length > 0 && (
+                <div className="side-projects">
+                  <div className="side-sub-heading">Recent projects</div>
                   {projects.slice(0, MAX_PROJECTS).map((p) => (
                     <Link key={p.id} href={`/projects/${p.id}`} className={currentProject === p.id ? "active" : ""} title={p.name}>
                       <span className="side-proj">{p.name.slice(0, 1).toUpperCase()}</span>
